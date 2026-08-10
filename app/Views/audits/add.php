@@ -1,0 +1,3 @@
+<?php flash('flash_success'); flash('flash_error'); ?>
+<div class="page-header"><div><h1><i class="bi bi-clipboard-check me-2"></i>New Audit</h1><nav aria-label="breadcrumb"><ol class="breadcrumb mb-0"><li class="breadcrumb-item"><a href="<?= \App\Core\Url::base() ?>/">Dashboard</a></li><li class="breadcrumb-item"><a href="<?= \App\Core\Url::base() ?>/audit">Audits</a></li><li class="breadcrumb-item active">New</li></ol></nav></div></div><div class="form-card"><form method="POST"><?php csrfField(); include __DIR__.'/_form.php'; ?>
+<div class="d-flex justify-content-end gap-2 mt-4"><a href="<?= \App\Core\Url::base() ?>/audit" class="btn btn-outline-secondary">Cancel</a><button class="btn btn-primary">Create Audit</button></div></form></div>

@@ -1,0 +1,14 @@
+GDP Commercial Pilot Portal
+Release: 1.0.0-pilot
+Date: 2026-07-19
+Status: controlled_validation_candidate
+Schema floor: 287
+
+Product identity:
+- Sellable GDP-oriented wholesale operations + QMS support system
+- Single-tenant install model (one customer organisation per deployment)
+- Not MHRA-approved; does not certify GDP compliance
+
+Important:
+Run migrations through floor 287+, scripts/regression_smoke_test.sh, and RELEASE_CHECKLIST.md
+on PHP/MySQL staging before production. DB-only restore is insufficient without private evidence files.

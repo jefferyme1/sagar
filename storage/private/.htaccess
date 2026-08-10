@@ -1,0 +1,2 @@
+# Deny all HTTP access to private evidence storage
+Require all denied
