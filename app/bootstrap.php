@@ -23,7 +23,16 @@ require_once __DIR__ . '/Helpers/functions.php';
 use App\Core\Config;
 use App\Core\Session;
 
-$appCfg = Config::get('app');
-date_default_timezone_set($appCfg['timezone'] ?? 'Europe/London');
+$configPath = dirname(__DIR__) . '/config.php';
+if (file_exists($configPath)) {
+    try {
+        $appCfg = Config::get('app');
+        date_default_timezone_set($appCfg['timezone'] ?? 'Europe/London');
+    } catch (\Throwable $e) {
+        date_default_timezone_set('Europe/London');
+    }
+} else {
+    date_default_timezone_set('Europe/London');
+}
 
 Session::start();

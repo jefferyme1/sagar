@@ -255,20 +255,30 @@ class InstallController extends Controller
      */
     private function writeConfigFile(array $cfg): bool
     {
-        $php = "<?php\nreturn [\n"
-             . "    'database' => [\n"
-             . "        'host' => '" . addslashes($cfg['db_host']) . "',\n"
-             . "        'name' => '" . addslashes($cfg['db_name']) . "',\n"
-             . "        'user' => '" . addslashes($cfg['db_user']) . "',\n"
-             . "        'pass' => '" . addslashes($cfg['db_pass']) . "',\n"
-             . "    ],\n"
-             . "    'app' => [\n"
-             . "        'name'     => 'PharmaWholesale',\n"
-             . "        'url'      => '" . addslashes($cfg['app_url']) . "',\n"
-             . "        'timezone' => '" . addslashes($cfg['timezone']) . "',\n"
-             . "    ],\n"
-             . "];\n";
+        $existing = [];
+        if (is_file($this->configFile)) {
+            $existing = @require $this->configFile;
+            if (!is_array($existing)) {
+                $existing = [];
+            }
+        }
 
+        $newConfig = [
+            'database' => [
+                'host' => $cfg['db_host'],
+                'name' => $cfg['db_name'],
+                'user' => $cfg['db_user'],
+                'pass' => $cfg['db_pass'],
+            ],
+            'app' => array_merge($existing['app'] ?? [], [
+                'name'     => $existing['app']['name'] ?? 'PharmaWholesale',
+                'url'      => $cfg['app_url'],
+                'timezone' => $cfg['timezone'],
+            ]),
+            'features' => $existing['features'] ?? [],
+        ];
+
+        $php = "<?php\nreturn " . var_export($newConfig, true) . ";\n";
         return file_put_contents($this->configFile, $php) !== false;
     }
 
@@ -627,6 +637,11 @@ HTML;
                 if ($cfg['create_db'] === '1') {
                     $this->ensureDatabase($pdo, $cfg['db_name']);
                     $log[] = "Database `{$cfg['db_name']}` ensured (created if missing).";
+                } else {
+                    $dbExists = $pdo->query('SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ' . $pdo->quote($cfg['db_name']))->fetchColumn();
+                    if (!$dbExists) {
+                        throw new RuntimeException('Database `' . $cfg['db_name'] . '` does not exist. Enable "Create database if it doesn't exist" or create it manually first.');
+                    }
                 }
 
                 $pdo->exec('USE `' . str_replace('`', '', $cfg['db_name']) . '`');
@@ -645,6 +660,7 @@ HTML;
                 $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
                 $imported = 0;
                 $skipped = 0;
+                $errors = 0;
                 foreach ($statements as $stmt) {
                     $upper = ltrim($stmt);
                     if ($upper === '' || stripos($upper, 'START TRANSACTION') === 0 || stripos($upper, 'COMMIT') === 0
@@ -657,12 +673,17 @@ HTML;
                         $pdo->exec($stmt);
                         $imported++;
                     } catch (PDOException $e) {
-                        $log[] = 'Notice (statement skipped): ' . $e->getMessage();
+                        if ($this->isIdempotentMigrationError($e)) {
+                            $log[] = 'Notice (duplicate/conflict skipped): ' . $e->getMessage();
+                        } else {
+                            $log[] = 'ERROR (statement failed): ' . $e->getMessage();
+                            $errors++;
+                        }
                         $skipped++;
                     }
                 }
                 $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
-                $log[] = "Imported {$imported} statements ({$skipped} skipped/notices).";
+                $log[] = "Imported {$imported} statements ({$skipped} skipped/notices, {$errors} errors).";
 
                 // Apply incremental GDP migrations (Temperature Excursions, Phase 0, etc.)
                 $migDir = dirname($this->sqlFile) . '/migrations';
