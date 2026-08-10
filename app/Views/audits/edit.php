@@ -1,0 +1,5 @@
+<?php flash('flash_success'); flash('flash_error'); ?>
+<div class="page-header"><div><h1><i class="bi bi-pencil-square me-2"></i>Edit <?= e($audit['audit_number']) ?></h1></div></div><div class="form-card"><form method="POST"><?php csrfField(); include __DIR__.'/_form.php'; ?>
+<p class="small text-muted mt-3 mb-2">Setting status to <strong>Closed</strong> requires an electronic signature below. Prefer <strong>Advance status</strong> on the view.</p>
+<?php $esignSignatures = $esignSignatures ?? []; $esignRequired = false; require __DIR__ . '/../partials/esign_fields.php'; ?>
+<div class="d-flex justify-content-end gap-2 mt-4"><a href="<?= \App\Core\Url::base() ?>/audit/<?= (int)$id ?>" class="btn btn-outline-secondary">Cancel</a><button class="btn btn-primary">Save Changes</button></div></form></div>

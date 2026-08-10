@@ -1,0 +1,8 @@
+<div class="page-header"><div><h1><i class="bi bi-envelope me-2"></i><?= e($pageTitle) ?></h1><p class="text-muted mb-0">The sent message, document link and delivery result are retained against the transaction.</p></div></div>
+<?php if(isset($errors['send'])): ?><div class="alert alert-danger"><?= e($errors['send']) ?></div><?php endif; ?>
+<div class="form-card"><form method="POST"><?php csrfField(); ?><div class="row g-3">
+  <div class="col-12"><label class="form-label">To</label><input type="email" name="recipient_email" class="form-control <?= isset($errors['recipient_email'])?'is-invalid':'' ?>" value="<?= e($d['recipient_email']) ?>"><?php if(isset($errors['recipient_email'])): ?><div class="invalid-feedback"><?= e($errors['recipient_email']) ?></div><?php endif; ?></div>
+  <div class="col-12"><label class="form-label">Subject</label><input name="subject" class="form-control" value="<?= e($d['subject']) ?>"></div>
+  <div class="col-12"><label class="form-label">Message</label><textarea name="body" class="form-control" rows="10"><?= e($d['body']) ?></textarea></div>
+  <div class="col-12"><div class="alert alert-light border mb-0"><strong>Attachment:</strong> <?= !empty($context['pdf_path'])?e(basename($context['pdf_path'])):'No generated PDF is available.' ?></div></div>
+</div><div class="mt-4 d-flex justify-content-end gap-2"><a class="btn btn-outline-secondary" href="<?= \App\Core\Url::base() ?>/<?= $type==='dispatch'?'dispatch/'.(int)$id:($type==='credit_note'?'accounts/credit-notes':'customer-invoice/'.(int)$id) ?>">Cancel</a><button class="btn btn-primary"><i class="bi bi-send me-1"></i>Send Email</button></div></form></div>
