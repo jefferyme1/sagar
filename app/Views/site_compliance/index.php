@@ -64,7 +64,14 @@ $base = [
               <a class="btn btn-sm btn-outline-primary" href="<?= \App\Core\Url::base() ?>/<?= $base ?>/<?= (int)$r['id'] ?>">View</a>
               <?php if (($r['status'] ?? '') !== 'void'): ?>
                 <a class="btn btn-sm btn-outline-secondary" href="<?= \App\Core\Url::base() ?>/<?= $base ?>/<?= (int)$r['id'] ?>/edit">Edit</a>
-                <?php $moduleSlug = $module; $recordId = (int)$r['id']; $recordLabel = $r[$numCol]; require __DIR__ . '/../partials/void_button.php'; ?>
+                <?php
+                $moduleSlug = $module;
+                $recordId = (int)$r['id'];
+                $recordLabel = $r[$numCol];
+                $voidButtonRequiredAction = 'void';
+                require __DIR__ . '/../partials/void_button.php';
+                unset($voidButtonRequiredAction);
+                ?>
               <?php endif; ?>
             </td>
           </tr>

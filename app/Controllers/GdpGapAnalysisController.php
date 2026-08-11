@@ -15,7 +15,7 @@ class GdpGapAnalysisController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('gdp_gap_analysis', 'delete');
+            $this->requireAccess('gdp_gap_analysis', 'void');
             $result = $model->void((int)$_POST['void_id'], trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Gap analysis voided. Record retained for audit.');
@@ -136,7 +136,7 @@ class GdpGapAnalysisController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('gdp_gap_analysis', 'delete');
+            $this->requireAccess('gdp_gap_analysis', 'void');
             $result = $model->void((int)$_POST['void_id'], trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Gap analysis voided. Record retained for audit.');

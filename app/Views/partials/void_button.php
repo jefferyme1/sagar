@@ -5,8 +5,14 @@
  * @var string $moduleSlug permission module
  * @var int $recordId
  * @var string $recordLabel human label for confirm dialog
+ * @var string|null $voidButtonRequiredAction optional local-only permission action
+ *        (e.g. 'void'). When unset, defaults to legacy 'delete' so untouched
+ *        consumers keep prior behaviour. Never read from request input.
  */
-if (!hasAccess($moduleSlug, 'delete')) {
+$voidButtonAction = (isset($voidButtonRequiredAction) && is_string($voidButtonRequiredAction) && $voidButtonRequiredAction !== '')
+    ? $voidButtonRequiredAction
+    : 'delete';
+if (!hasAccess($moduleSlug, $voidButtonAction)) {
     return;
 }
 $rid = (int)$recordId;
@@ -16,5 +22,5 @@ $label = $recordLabel ?? ('record #' . $rid);
     <?php csrfField(); ?>
     <input type="hidden" name="void_id" value="<?= $rid ?>">
     <input type="hidden" name="void_reason" value="">
-    <button aria-label="Void (retain record)" type="submit" class="btn btn-sm btn-outline-warning" title="Void (retain record)"><i class="bi bi-slash-circle"></i></button>
+    <button type="submit" class="btn btn-sm btn-outline-warning" title="Void (retain record)"><i class="bi bi-slash-circle"></i></button>
 </form>

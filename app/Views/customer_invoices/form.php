@@ -1,36 +1,6 @@
-<?php use App\Models\CustomerInvoice; use App\Models\SalesOrder; ?>
+<?php use App\Models\CustomerInvoice; ?>
 <div class="page-header"><h1><?= e($pageTitle) ?></h1></div>
 <?php if (!empty($errors)): ?><div class="alert alert-danger">Please correct the highlighted fields.</div><?php endif; ?>
-<?php if (!empty($errors['customer_po'])): ?>
-<div class="alert alert-danger"><strong>Customer PO:</strong> <?= e($errors['customer_po']) ?></div>
-<?php endif; ?>
-<?php
-  $invType = (string)($tradeInvoiceType ?? $d['invoice_type'] ?? 'proforma');
-  $poAge = $linkedSoPoAgeDays ?? null;
-  $poDate = $linkedSoPoDate ?? null;
-?>
-<?php if ($invType === 'proforma'): ?>
-<div class="alert alert-info">
-  <strong>Proforma offer</strong> — qty/products may differ from the full customer PO.
-  Batch and expiry stay <strong>Pending</strong> until Goods Receiving or stock allocation.
-</div>
-<?php elseif ($invType === 'final'): ?>
-  <?php if ($poDate && $poAge !== null && $poAge > SalesOrder::CUSTOMER_PO_MAX_AGE_DAYS): ?>
-  <div class="alert alert-danger">
-    Customer PO date <?= e(substr((string)$poDate, 0, 10)) ?> is <?= (int)$poAge ?> days old
-    (limit <?= (int)SalesOrder::CUSTOMER_PO_MAX_AGE_DAYS ?>). Final tax invoice cannot be saved.
-  </div>
-  <?php elseif ($poDate && $poAge !== null): ?>
-  <div class="alert alert-secondary py-2 small">
-    Customer PO date <?= e(substr((string)$poDate, 0, 10)) ?> · <?= (int)$poAge ?> day(s) old
-    (must be ≤ <?= (int)SalesOrder::CUSTOMER_PO_MAX_AGE_DAYS ?> for final invoice).
-  </div>
-  <?php elseif ((int)($d['sales_order_id'] ?? 0) > 0 && !$poDate): ?>
-  <div class="alert alert-warning">
-    Linked Sales Order has no customer PO date. Capture PO date on the SO before issuing a final tax invoice.
-  </div>
-  <?php endif; ?>
-<?php endif; ?>
 <form method="POST"><?php csrfField(); ?>
   <input type="hidden" name="source_proforma_id" value="<?= (int)($d['source_proforma_id']??0) ?>">
   <div class="form-card mb-3">
@@ -70,11 +40,7 @@
       <div class="col-12"><label>Notes</label><textarea name="notes" class="form-control"><?= e($d['notes']??'') ?></textarea></div>
     </div>
   </div>
-  <?php
-    $tradeRateSource = 'selling';
-    $tradeInvoiceType = $invType;
-    include __DIR__ . '/../partials/trade_invoice_lines.php';
-  ?>
+  <?php $tradeRateSource = 'selling'; include __DIR__ . '/../partials/trade_invoice_lines.php'; ?>
   <div class="text-end"><button class="btn btn-primary">Save invoice</button></div>
 </form>
 <?php if (!$id): ?><script>

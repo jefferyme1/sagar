@@ -7,12 +7,6 @@ use App\Services\SoftLifecycle;
 /**
  * Account statements — customer debtor / supplier creditor.
  * SoftLifecycle void. No e-sign (accounts document, not GDP controlled record).
- *
- * Generation mode (fail-closed consistency):
- * Open-item snapshot at create time — only unpaid/open invoices and issued credits
- * dated in the period. Paid/void/draft/cancelled are excluded so closing (with
- * opening 0) matches outstanding KPI basis. No payment-allocation engine.
- * part_paid still uses full gross (portal has no allocated amount).
  */
 class AccountStatement extends Model
 {
@@ -35,15 +29,6 @@ class AccountStatement extends Model
         'draft' => 'Draft',
         'generated' => 'Generated',
     ];
-
-    /** Customer invoice statuses that count as outstanding AR (aligns with invoice KPIs). */
-    public const CUSTOMER_OPEN_STATUSES = ['sent', 'pending', 'part_paid', 'overdue'];
-
-    /** Supplier invoice statuses that count as outstanding AP. */
-    public const SUPPLIER_OPEN_STATUSES = ['received', 'pending', 'part_paid', 'overdue'];
-
-    /** Credit notes that reduce customer balance (exclude draft/void). */
-    public const CREDIT_OPEN_STATUSES = ['issued', 'sent_to_accountant'];
 
     public function rows(): array
     {
@@ -80,97 +65,8 @@ class AccountStatement extends Model
         return $this->db->query('SELECT id,company_name FROM suppliers ORDER BY company_name')->fetchAll();
     }
 
-    /** Fail-closed: party_id must exist for the selected party_type. */
-    public function assertParty(string $partyType, int $partyId): void
-    {
-        if (!isset(self::PARTY[$partyType])) {
-            throw new \InvalidArgumentException('Invalid party type.');
-        }
-        if ($partyId < 1) {
-            throw new \InvalidArgumentException('Party required.');
-        }
-        if ($partyType === 'customer') {
-            $q = $this->db->prepare('SELECT id FROM customers WHERE id=? LIMIT 1');
-        } else {
-            $q = $this->db->prepare('SELECT id FROM suppliers WHERE id=? LIMIT 1');
-        }
-        $q->execute([$partyId]);
-        if (!$q->fetchColumn()) {
-            throw new \InvalidArgumentException('Selected party does not match the party type.');
-        }
-    }
-
-    /** Prior non-void statement closing for same party (optional opening default). */
-    public function priorClosingBalance(string $partyType, int $partyId): ?float
-    {
-        $q = $this->db->prepare(
-            "SELECT closing_balance FROM account_statements
-             WHERE party_type=? AND party_id=? AND status<>'void'
-             ORDER BY period_end DESC, id DESC LIMIT 1"
-        );
-        $q->execute([$partyType, $partyId]);
-        $v = $q->fetchColumn();
-        return $v === false ? null : (float)$v;
-    }
-
-    /**
-     * Live open-item balance for a party (same basis as generateLines with opening 0).
-     * Useful for tests / UI hints — not a running ledger.
-     */
-    public function liveOpenBalance(string $partyType, int $partyId, ?string $asOf = null): float
-    {
-        $asOf = $asOf ?: date('Y-m-d');
-        if ($partyType === 'customer') {
-            $open = self::CUSTOMER_OPEN_STATUSES;
-            $ph = implode(',', array_fill(0, count($open), '?'));
-            $q = $this->db->prepare(
-                "SELECT COALESCE(SUM(gross_amount),0) FROM customer_invoices
-                 WHERE customer_id=? AND invoice_type='final'
-                   AND payment_status IN ($ph) AND invoice_date <= ?"
-            );
-            $q->execute(array_merge([$partyId], $open, [$asOf]));
-            $invoices = (float)$q->fetchColumn();
-
-            $cph = implode(',', array_fill(0, count(self::CREDIT_OPEN_STATUSES), '?'));
-            $c = $this->db->prepare(
-                "SELECT COALESCE(SUM(cn.gross_amount),0) FROM credit_notes cn
-                 LEFT JOIN customer_invoices ci ON ci.id = cn.customer_invoice_id
-                 WHERE cn.status IN ($cph) AND cn.credit_date <= ?
-                   AND (
-                     ci.customer_id = ?
-                     OR (cn.customer_invoice_id IS NULL AND cn.party_type = 'customer' AND cn.party_name = (SELECT customer_name FROM customers WHERE id = ?))
-                   )"
-            );
-            try {
-                $c->execute(array_merge(self::CREDIT_OPEN_STATUSES, [$asOf, $partyId, $partyId]));
-                $credits = (float)$c->fetchColumn();
-            } catch (\Throwable $e) {
-                // Older schemas without party_type on credit_notes
-                $c2 = $this->db->prepare(
-                    "SELECT COALESCE(SUM(cn.gross_amount),0) FROM credit_notes cn
-                     JOIN customer_invoices ci ON ci.id = cn.customer_invoice_id
-                     WHERE ci.customer_id=? AND cn.status IN ($cph) AND cn.credit_date <= ?"
-                );
-                $c2->execute(array_merge([$partyId], self::CREDIT_OPEN_STATUSES, [$asOf]));
-                $credits = (float)$c2->fetchColumn();
-            }
-            return round($invoices - $credits, 2);
-        }
-
-        $open = self::SUPPLIER_OPEN_STATUSES;
-        $ph = implode(',', array_fill(0, count($open), '?'));
-        $q = $this->db->prepare(
-            "SELECT COALESCE(SUM(gross_amount),0) FROM supplier_invoices
-             WHERE supplier_id=? AND payment_status IN ($ph) AND invoice_date <= ?"
-        );
-        $q->execute(array_merge([$partyId], $open, [$asOf]));
-        // Supplier invoices are credits on statement → closing = opening - credits (+ debits)
-        return round(-(float)$q->fetchColumn(), 2);
-    }
-
     public function create(array $d, int $by): int
     {
-        $this->assertParty((string)$d['party_type'], (int)$d['party_id']);
         $this->db->beginTransaction();
         try {
             $num = $this->nextNumber($d['party_type']);
@@ -208,124 +104,41 @@ class AccountStatement extends Model
         }
     }
 
-    /**
-     * Open-item lines for the period.
-     * @return array{0:float,1:float} [total_debits, total_credits]
-     */
     private function generateLines(int $id, array $d): array
     {
-        $debit = 0.0;
-        $credit = 0.0;
+        $debit = 0;
+        $credit = 0;
         if ($d['party_type'] === 'customer') {
-            $open = self::CUSTOMER_OPEN_STATUSES;
-            $ph = implode(',', array_fill(0, count($open), '?'));
             $q = $this->db->prepare(
-                "SELECT invoice_number,invoice_date,due_date,payment_terms_label,gross_amount,payment_status
-                 FROM customer_invoices
-                 WHERE customer_id=? AND invoice_type='final'
-                   AND payment_status IN ($ph)
-                   AND payment_status NOT IN ('draft','cancelled','void','paid')
-                   AND invoice_date BETWEEN ? AND ?
-                 ORDER BY invoice_date, id"
+                "SELECT invoice_number,invoice_date,due_date,payment_terms_label,gross_amount,payment_status FROM customer_invoices WHERE customer_id=? AND invoice_type='final' AND payment_status NOT IN ('draft','cancelled') AND invoice_date BETWEEN ? AND ? ORDER BY invoice_date"
             );
-            $q->execute(array_merge([(int)$d['party_id']], $open, [$d['period_start'], $d['period_end']]));
-            foreach ($q->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $q->execute([$d['party_id'], $d['period_start'], $d['period_end']]);
+            foreach ($q->fetchAll() as $r) {
                 $amt = (float)$r['gross_amount'];
                 $debit += $amt;
-                $partNote = ($r['payment_status'] === 'part_paid')
-                    ? ' · part_paid (full gross — no allocation amount in portal)'
-                    : '';
-                $this->addLine(
-                    $id,
-                    (string)$r['invoice_date'],
-                    (string)$r['invoice_number'],
-                    'Customer invoice · ' . ($r['payment_terms_label'] ?: 'terms n/a')
-                        . ' · due ' . ($r['due_date'] ?: '—')
-                        . ' · ' . $r['payment_status'] . $partNote,
-                    $amt,
-                    0
-                );
+                $this->addLine($id, $r['invoice_date'], $r['invoice_number'], 'Customer invoice · ' . $r['payment_terms_label'] . ' · due ' . $r['due_date'] . ' · ' . $r['payment_status'], $amt, 0);
             }
-
-            $cph = implode(',', array_fill(0, count(self::CREDIT_OPEN_STATUSES), '?'));
-            $creditSql = "SELECT cn.credit_number, cn.credit_date, cn.gross_amount, cn.reason
-                 FROM credit_notes cn
-                 LEFT JOIN customer_invoices ci ON ci.id = cn.customer_invoice_id
-                 WHERE cn.status IN ($cph)
-                   AND cn.credit_date BETWEEN ? AND ?
-                   AND (
-                     ci.customer_id = ?
-                     OR (cn.customer_invoice_id IS NULL AND cn.party_type = 'customer'
-                         AND cn.party_name = (SELECT customer_name FROM customers WHERE id = ?))
-                   )
-                 ORDER BY cn.credit_date, cn.id";
-            try {
-                $c = $this->db->prepare($creditSql);
-                $c->execute(array_merge(
-                    self::CREDIT_OPEN_STATUSES,
-                    [$d['period_start'], $d['period_end'], (int)$d['party_id'], (int)$d['party_id']]
-                ));
-                $creditRows = $c->fetchAll(\PDO::FETCH_ASSOC);
-            } catch (\Throwable $e) {
-                $c = $this->db->prepare(
-                    "SELECT cn.credit_number, cn.credit_date, cn.gross_amount, cn.reason
-                     FROM credit_notes cn
-                     JOIN customer_invoices ci ON ci.id = cn.customer_invoice_id
-                     WHERE ci.customer_id = ? AND cn.status IN ($cph)
-                       AND cn.credit_date BETWEEN ? AND ?
-                     ORDER BY cn.credit_date, cn.id"
-                );
-                $c->execute(array_merge(
-                    [(int)$d['party_id']],
-                    self::CREDIT_OPEN_STATUSES,
-                    [$d['period_start'], $d['period_end']]
-                ));
-                $creditRows = $c->fetchAll(\PDO::FETCH_ASSOC);
-            }
-            foreach ($creditRows as $r) {
+            $c = $this->db->prepare(
+                "SELECT cn.credit_number,cn.credit_date,cn.gross_amount,cn.reason FROM credit_notes cn JOIN customer_invoices ci ON ci.id=cn.customer_invoice_id WHERE ci.customer_id=? AND cn.status<>'void' AND cn.credit_date BETWEEN ? AND ?"
+            );
+            $c->execute([$d['party_id'], $d['period_start'], $d['period_end']]);
+            foreach ($c->fetchAll() as $r) {
                 $amt = (float)$r['gross_amount'];
                 $credit += $amt;
-                $this->addLine(
-                    $id,
-                    (string)$r['credit_date'],
-                    (string)$r['credit_number'],
-                    'Credit note · ' . ($r['reason'] ?: 'issued'),
-                    0,
-                    $amt
-                );
+                $this->addLine($id, $r['credit_date'], $r['credit_number'], 'Credit note · ' . $r['reason'], 0, $amt);
             }
         } else {
-            $open = self::SUPPLIER_OPEN_STATUSES;
-            $ph = implode(',', array_fill(0, count($open), '?'));
             $q = $this->db->prepare(
-                "SELECT invoice_number,supplier_invoice_number,invoice_date,due_date,payment_terms_label,gross_amount,payment_status
-                 FROM supplier_invoices
-                 WHERE supplier_id=?
-                   AND payment_status IN ($ph)
-                   AND payment_status NOT IN ('draft','cancelled','void','paid')
-                   AND invoice_date BETWEEN ? AND ?
-                 ORDER BY invoice_date, id"
+                "SELECT invoice_number,supplier_invoice_number,invoice_date,due_date,payment_terms_label,gross_amount,payment_status FROM supplier_invoices WHERE supplier_id=? AND payment_status NOT IN ('draft','cancelled') AND invoice_date BETWEEN ? AND ? ORDER BY invoice_date"
             );
-            $q->execute(array_merge([(int)$d['party_id']], $open, [$d['period_start'], $d['period_end']]));
-            foreach ($q->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $q->execute([$d['party_id'], $d['period_start'], $d['period_end']]);
+            foreach ($q->fetchAll() as $r) {
                 $amt = (float)$r['gross_amount'];
                 $credit += $amt;
-                $partNote = ($r['payment_status'] === 'part_paid')
-                    ? ' · part_paid (full gross — no allocation amount in portal)'
-                    : '';
-                $this->addLine(
-                    $id,
-                    (string)$r['invoice_date'],
-                    (string)($r['supplier_invoice_number'] ?: $r['invoice_number']),
-                    'Supplier invoice · ' . ($r['payment_terms_label'] ?: 'terms n/a')
-                        . ' · due ' . ($r['due_date'] ?: '—')
-                        . ' · ' . $r['payment_status'] . $partNote,
-                    0,
-                    $amt
-                );
+                $this->addLine($id, $r['invoice_date'], $r['supplier_invoice_number'] ?: $r['invoice_number'], 'Supplier invoice · ' . $r['payment_terms_label'] . ' · due ' . $r['due_date'] . ' · ' . $r['payment_status'], 0, $amt);
             }
         }
-        return [round($debit, 2), round($credit, 2)];
+        return [$debit, $credit];
     }
 
     private function addLine(int $id, string $date, string $ref, string $desc, float $debit, float $credit): void

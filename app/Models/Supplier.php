@@ -348,7 +348,6 @@ class Supplier extends Model
         $newId = (int)$this->db->lastInsertId();
 
         $this->syncCategories($newId, $selectedCats);
-        $this->syncCashFlowFields($newId, $d);
 
         return $newId;
     }
@@ -439,58 +438,6 @@ class Supplier extends Model
         ]);
 
         $this->syncCategories($id, $selectedCats);
-        $this->syncCashFlowFields($id, $d);
-    }
-
-    /** Optional cash-flow columns (migration 299). Safe no-op if missing. */
-    public function syncCashFlowFields(int $id, array $d): void
-    {
-        if (!$this->hasSupplierColumn('direct_debit_day') && !$this->hasSupplierColumn('credit_warning_pct')) {
-            return;
-        }
-        $sets = [];
-        $params = [];
-        if ($this->hasSupplierColumn('direct_debit_day')) {
-            $day = trim((string)($d['direct_debit_day'] ?? ''));
-            $dayVal = ($day !== '' && ctype_digit($day)) ? (int)$day : null;
-            if ($dayVal !== null && ($dayVal < 1 || $dayVal > 28)) {
-                $dayVal = null;
-            }
-            $sets[] = 'direct_debit_day=?';
-            $params[] = $dayVal;
-        }
-        if ($this->hasSupplierColumn('credit_warning_pct')) {
-            $pct = (int)($d['credit_warning_pct'] ?? 80);
-            if ($pct < 50 || $pct > 95) {
-                $pct = 80;
-            }
-            $sets[] = 'credit_warning_pct=?';
-            $params[] = $pct;
-        }
-        if ($sets === []) {
-            return;
-        }
-        $params[] = $id;
-        $this->db->prepare('UPDATE suppliers SET ' . implode(', ', $sets) . ' WHERE id=?')->execute($params);
-    }
-
-    private function hasSupplierColumn(string $column): bool
-    {
-        static $cache = [];
-        if (array_key_exists($column, $cache)) {
-            return $cache[$column];
-        }
-        try {
-            $s = $this->db->prepare(
-                'SELECT COUNT(*) FROM information_schema.COLUMNS
-                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?'
-            );
-            $s->execute(['suppliers', $column]);
-            $cache[$column] = ((int)$s->fetchColumn()) > 0;
-        } catch (\Throwable $e) {
-            $cache[$column] = false;
-        }
-        return $cache[$column];
     }
 
     public function syncCategories(int $supplierId, array $selectedCats): void

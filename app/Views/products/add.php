@@ -52,20 +52,24 @@
         </div>
         <div class="col-md-3">
             <label class="form-label">SKU</label>
-            <input type="text" class="form-control <?= isset($errors['sku']) ? 'is-invalid' : '' ?>" name="sku" value="<?= e($d['sku']) ?>">
+            <input type="text" class="form-control <?= isset($errors['sku']) ? 'is-invalid' : '' ?>" name="sku" value="<?= e($d['sku']) ?>" placeholder="Internal / dm+d code">
+            <div class="form-text">Product code (not the pack barcode).</div>
             <?php if (isset($errors['sku'])): ?><div class="invalid-feedback"><?= e($errors['sku']) ?></div><?php endif; ?>
         </div>
-        <div class="col-md-3"><label class="form-label">Barcode</label><input type="text" class="form-control" name="barcode" value="<?= e($d['barcode']) ?>"></div>
+        <div class="col-md-3">
+            <label class="form-label">Barcode (GTIN / EAN)</label>
+            <input type="text" class="form-control <?= isset($errors['barcode']) ? 'is-invalid' : '' ?>" name="barcode" value="<?= e($d['barcode']) ?>" placeholder="8–14 digit pack barcode" inputmode="numeric">
+            <div class="form-text">Scan/paste pack barcode here for New Batch matching.</div>
+            <?php if (isset($errors['barcode'])): ?><div class="invalid-feedback"><?= e($errors['barcode']) ?></div><?php endif; ?>
+        </div>
         <div class="col-md-4">
             <label class="form-label">Supplier</label>
-            <?php
-              $lookupName='supplier_id'; $lookupType='supplier'; $lookupId='';
-              $lookupValue=(string)(int)($d['supplier_id']??0) ?: '';
-              $lookupLabel=lookupLabelFromList($suppliers??[], $d['supplier_id']??0, 'company_name');
-              $lookupRequired=false; $lookupPlaceholder='Type to search supplier…';
-              $lookupErrors=''; $lookupValueMode='id'; $lookupFilterSelector=''; $lookupExtraClass='';
-              require __DIR__.'/../partials/lookup_picker.php';
-            ?>
+            <select class="form-select" name="supplier_id">
+                <option value="">— None —</option>
+                <?php foreach ($suppliers as $s): ?>
+                <option value="<?= $s['id'] ?>" <?= $d['supplier_id'] == $s['id'] ? 'selected' : '' ?>><?= e($s['company_name']) ?></option>
+                <?php endforeach; ?>
+            </select>
         </div>
     </div>
 </div>

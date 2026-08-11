@@ -9,8 +9,35 @@
 </div>
 <?php if (!empty($errors)): ?><div class="alert alert-danger"><i class="bi bi-exclamation-triangle-fill me-2"></i>Please correct the errors.</div><?php endif; ?>
 
-<form method="POST" action="<?= \App\Core\Url::base() ?>/batch/create" novalidate>
+<form method="POST" action="<?= \App\Core\Url::base() ?>/batch/create" novalidate id="batchCreateForm">
 <?php csrfField(); ?>
+<div class="form-card mb-3">
+    <div class="section-heading">Pack scan (optional)</div>
+    <p class="text-muted small mb-2">Scan a medicine pack <strong>2D Data Matrix</strong> with a USB scanner (or paste the code). Batch + expiry come from the code; name / manufacturer / strength / pack come from Product Master when the GTIN matches barcode. Not FMD verification.</p>
+    <div class="row g-2 align-items-end">
+        <div class="col-md-8">
+            <label class="form-label" for="packScanInput">Scan / paste pack code</label>
+            <input type="text" class="form-control" id="packScanInput" data-pack-scan autocomplete="off" placeholder="Focus here and scan…" inputmode="text">
+        </div>
+        <div class="col-md-4">
+            <div id="packScanStatus" class="small text-muted" role="status" aria-live="polite"></div>
+        </div>
+    </div>
+    <div id="packScanResultCard" class="border rounded p-3 mt-3 bg-light" hidden>
+        <div class="fw-semibold mb-2" style="font-size:0.9rem;">Scan match</div>
+        <div class="row g-2" style="font-size:0.82rem;">
+            <div class="col-md-6"><span class="text-muted">Product</span><div data-scan-field="name">—</div></div>
+            <div class="col-md-6"><span class="text-muted">Manufacturer</span><div data-scan-field="manufacturer">—</div></div>
+            <div class="col-md-3"><span class="text-muted">Strength</span><div data-scan-field="strength">—</div></div>
+            <div class="col-md-3"><span class="text-muted">Form / pack</span><div data-scan-field="form_pack">—</div></div>
+            <div class="col-md-3"><span class="text-muted">Batch</span><div data-scan-field="batch_number">—</div></div>
+            <div class="col-md-3"><span class="text-muted">Expiry</span><div data-scan-field="expiry_date">—</div></div>
+            <div class="col-md-6"><span class="text-muted">GTIN</span><div data-scan-field="gtin">—</div></div>
+            <div class="col-md-6"><span class="text-muted">SKU</span><div data-scan-field="sku">—</div></div>
+        </div>
+        <div id="packScanResultHint" class="small mt-2 mb-0"></div>
+    </div>
+</div>
 <div class="form-card mb-3">
     <div class="section-heading">Batch Identification</div>
     <div class="row g-3">

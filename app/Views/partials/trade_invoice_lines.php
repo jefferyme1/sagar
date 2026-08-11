@@ -21,8 +21,6 @@ $isBuySide = (($tradeRateSource ?? 'selling') === 'cost');
 $rateLabel = $isBuySide ? 'Purchase rate £' : 'Selling rate £';
 $totalLabel = 'Total £';
 $gridMod = $isBuySide ? 'trade-line-ui-grid--si' : 'trade-line-ui-grid--ci';
-$tradeInvoiceType = (string)($tradeInvoiceType ?? '');
-$tradeDeferBatch = $tradeDeferBatch ?? ($tradeInvoiceType === 'proforma');
 $composeDesc = static function (array $item): string {
     $name = trim((string)($item['product_name'] ?? $item['pn'] ?? ''));
     $strength = trim((string)($item['strength'] ?? ''));
@@ -36,26 +34,13 @@ $composeDesc = static function (array $item): string {
     return $desc;
 };
 ?>
-<div class="form-card mb-3 trade-line-ui<?= $tradeDeferBatch ? ' trade-line-ui--proforma' : '' ?>">
+<div class="form-card mb-3 trade-line-ui">
   <div class="d-flex justify-content-between align-items-center mb-2 trade-line-ui-section-head">
     <div class="section-heading mb-0">Products</div>
     <button type="button" class="btn btn-success btn-sm" id="addRowBtn"><i class="bi bi-plus-circle me-1"></i>Add product</button>
   </div>
-  <?php if ($tradeDeferBatch): ?>
-  <div class="alert alert-info py-2 small mb-2">
-    <strong>Proforma:</strong> batch number and expiry are <em>not</em> required here.
-    They come from Goods Receiving or stock allocation later. Leave batch as <strong>Pending</strong> unless you already know the stock.
-  </div>
-  <?php endif; ?>
   <p class="line-items-hint">
-    Type a product and choose the suggestion.
-    <?php if ($isBuySide): ?>
-      Enter <strong>Invoice qty</strong> (billed) and <strong>Received qty</strong> (arrived). Short/over with a reason posts to Goods Receiving — no double entry.
-    <?php elseif ($tradeDeferBatch): ?>
-      Batch defaults to <strong>Pending / not known</strong> for proforma.
-    <?php else: ?>
-      For batch choose <strong>In stock</strong>, <strong>Enter manually</strong>, or <strong>Pending</strong>.
-    <?php endif; ?>
+    Type a product and choose the suggestion. For batch choose <strong>In stock</strong>, <strong>Enter manually</strong>, or <strong>Pending</strong>.
     Press <kbd>Enter</kbd> to move to the next editable field.
   </p>
   <?php if (isset($errors['items'])): ?><div class="alert alert-danger py-2"><?= e($errors['items']) ?></div><?php endif; ?>
@@ -63,8 +48,7 @@ $composeDesc = static function (array $item): string {
   <div id="lineItemsTable" class="trade-line-ui-root"
        data-pharma-line-items="trade"
        data-rate-source="<?= e($tradeRateSource ?? 'selling') ?>"
-       data-batches-json="<?= $tradeBatchJson ?>"
-       <?= $tradeDeferBatch ? 'data-defer-batch="1"' : '' ?>>
+       data-batches-json="<?= $tradeBatchJson ?>">
     <div id="lineItemsBody" class="trade-line-ui-body">
     <?php foreach ($displayItems as $item):
       $rate=(float)($item['rate'] ?? $item['unit_price'] ?? 0);
@@ -76,9 +60,6 @@ $composeDesc = static function (array $item): string {
       $vatRate=(float)($item['vat_rate'] ?? 20);
       $vatAmount=(float)($item['vat_amount'] ?? round($net*$vatRate/100,2));
       $mode=$item['batch_mode'] ?? (!empty($item['stock_batch_id'])?'stock':(!empty($item['batch_number'])?'manual':'pending'));
-      if ($tradeDeferBatch && empty($item['stock_batch_id']) && empty($item['batch_number'])) {
-          $mode = 'pending';
-      }
       $pid=(int)($item['product_id'] ?? 0);
       $selectedBatch=(int)($item['stock_batch_id'] ?? $item['batch_id'] ?? 0);
       $storedName = trim((string)($item['product_name'] ?? $item['pn'] ?? ''));
@@ -110,17 +91,9 @@ $composeDesc = static function (array $item): string {
             </div>
           </div>
           <div class="trade-line-ui-field trade-line-ui-field--qty">
-            <label class="form-label trade-line-ui-field-label"><?= $isBuySide ? 'Invoice qty' : 'Qty' ?></label>
-            <input type="number" name="quantity[]" class="form-control form-control-sm qty-input" value="<?= e(formatQty($qty)) ?>" min="0" step="any" data-line-focus="1">
+            <label class="form-label trade-line-ui-field-label">Qty</label>
+            <input type="number" name="quantity[]" class="form-control form-control-sm qty-input" value="<?= e($qty) ?>" min=".01" step=".01" data-line-focus="1">
           </div>
-          <?php if ($isBuySide):
-            $recvQty = (float)($item['quantity_received'] ?? 0);
-          ?>
-          <div class="trade-line-ui-field trade-line-ui-field--recv">
-            <label class="form-label trade-line-ui-field-label">Received qty</label>
-            <input type="number" name="quantity_received[]" class="form-control form-control-sm" value="<?= e(formatQty($recvQty)) ?>" min="0" step="any" data-line-focus="1" title="What actually arrived. Posts to Goods Receiving.">
-          </div>
-          <?php endif; ?>
           <div class="trade-line-ui-field trade-line-ui-field--batch">
             <label class="form-label trade-line-ui-field-label"><?= $isBuySide ? 'Batch no.' : 'Batch' ?></label>
             <select name="batch_mode[]" class="form-select form-select-sm batch-mode-select mb-1" data-line-focus="1">
@@ -185,28 +158,6 @@ $composeDesc = static function (array $item): string {
               <label class="form-label trade-line-ui-field-label">Notes</label>
               <input name="item_notes[]" class="form-control form-control-sm" value="<?= e($item['notes'] ?? '') ?>" data-line-focus="1">
             </div>
-            <?php if ($isBuySide):
-              $phQtyForm = (float)($item['pharmacy_use_qty'] ?? 0);
-              if ($phQtyForm <= 0 && ($item['line_purpose'] ?? '') === 'pharmacy_use') {
-                  $phQtyForm = $qty;
-              }
-              $shortReason = (string)($item['shortfall_reason'] ?? '');
-            ?>
-            <div class="trade-line-ui-field">
-              <label class="form-label trade-line-ui-field-label">Pharmacy qty</label>
-              <input type="number" name="pharmacy_use_qty[]" class="form-control form-control-sm"
-                     value="<?= e(formatQty($phQtyForm)) ?>"
-                     min="0" step="any" data-line-focus="1"
-                     title="Default 0 = all wholesale. Enter how many of this line go to pharmacy.">
-              <div class="form-text">0 = wholesale. Partial OK (e.g. 50 of 100).</div>
-            </div>
-            <div class="trade-line-ui-field">
-              <label class="form-label trade-line-ui-field-label">Shortfall reason</label>
-              <input name="shortfall_reason[]" class="form-control form-control-sm" value="<?= e($shortReason) ?>"
-                     placeholder="If received &lt; invoice: short / later delivery / dispute…" data-line-focus="1">
-            </div>
-            <input type="hidden" name="line_purpose[]" value="<?= e((string)($item['line_purpose'] ?? 'wholesale')) ?>">
-            <?php endif; ?>
           </div>
         </div>
       </article>

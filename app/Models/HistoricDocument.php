@@ -140,12 +140,7 @@ class HistoricDocument extends Model
         if (!empty($f['site_id'])) {
             $w[] = 'hd.site_id=?';
             $p[] = (int)$f['site_id'];
-        } elseif (empty($f['all_sites'])) {
-            // Default safety: if neither site nor all_sites, still apply membership scope only
         }
-        $scope = \App\Helpers\Auth::siteScopeSql('hd.site_id');
-        $w[] = $scope['sql'];
-        $p = array_merge($p, $scope['params']);
         if (!empty($f['batch'])) {
             $w[] = 'EXISTS (SELECT 1 FROM historic_document_lines l WHERE l.historic_document_id=hd.id AND l.batch_number LIKE ?)';
             $p[] = '%' . $f['batch'] . '%';
@@ -171,16 +166,14 @@ class HistoricDocument extends Model
         }
         $stmt = $this->db->prepare(
             "SELECT hd.id, hd.document_number, hd.document_type, hd.title, hd.document_date, hd.reference_number,
-                    hd.party_name, hd.site_id, l.batch_number, l.expiry_date, l.product_name, l.quantity
+                    hd.party_name, l.batch_number, l.expiry_date, l.product_name, l.quantity
              FROM historic_document_lines l
              JOIN historic_documents hd ON hd.id = l.historic_document_id
              WHERE hd.status='active' AND l.batch_number = ?
-               AND " . \App\Helpers\Auth::siteScopeSql('hd.site_id')['sql'] . "
              ORDER BY hd.document_date DESC
              LIMIT " . (int)$limit
         );
-        $params = array_merge([$batchNumber], \App\Helpers\Auth::siteScopeSql('hd.site_id')['params']);
-        $stmt->execute($params);
+        $stmt->execute([$batchNumber]);
         return $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
     }
 
@@ -203,12 +196,15 @@ class HistoricDocument extends Model
         $retainUntil = self::computeRetainUntil($retainClass, $docDate, $latestExpiry);
 
         $number = $data['document_number'] ?? $this->nextNumber();
-        $cols = 'document_number, document_type, title, reference_number, document_date,
+        $stmt = $this->db->prepare(
+            "INSERT INTO historic_documents
+              (document_number, document_type, title, reference_number, document_date,
                party_type, party_id, party_name, site_id, retention_class, retain_until,
                summary, source_note, file_path, original_filename, mime_type, sha256, file_size,
-               status, created_by';
-        $vals = '?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, \'active\', ?';
-        $params = [
+               status, created_by)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'active', ?)"
+        );
+        $stmt->execute([
             $number,
             $type,
             $data['title'],
@@ -228,28 +224,7 @@ class HistoricDocument extends Model
             $data['sha256'] ?: null,
             $data['file_size'] ?? null,
             $userId ?: null,
-        ];
-        // Optional amount column (migration 297)
-        try {
-            $hasAmt = (int)$this->db->query(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS
-                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='historic_documents' AND COLUMN_NAME='gross_amount'"
-            )->fetchColumn();
-            if ($hasAmt > 0) {
-                $cols = 'document_number, document_type, title, reference_number, gross_amount, document_date,
-               party_type, party_id, party_name, site_id, retention_class, retain_until,
-               summary, source_note, file_path, original_filename, mime_type, sha256, file_size,
-               status, created_by';
-                $vals = '?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, \'active\', ?';
-                array_splice($params, 4, 0, [
-                    ($data['gross_amount'] ?? '') !== '' && $data['gross_amount'] !== null
-                        ? (float)$data['gross_amount'] : null,
-                ]);
-            }
-        } catch (\Throwable $e) {
-        }
-        $stmt = $this->db->prepare("INSERT INTO historic_documents ({$cols}) VALUES ({$vals})");
-        $stmt->execute($params);
+        ]);
         $id = (int)$this->db->lastInsertId();
         $this->replaceLines($id, $lines);
         return $id;
@@ -271,11 +246,6 @@ class HistoricDocument extends Model
             $pid = (int)($ln['product_id'] ?? 0);
             if ($batch === '' && $pname === '' && $pid <= 0) {
                 continue;
-            }
-            if ($pname === '' && $pid > 0) {
-                $ps = $this->db->prepare('SELECT name FROM products WHERE id=? LIMIT 1');
-                $ps->execute([$pid]);
-                $pname = (string)($ps->fetchColumn() ?: '');
             }
             $n++;
             $ins->execute([
@@ -301,97 +271,5 @@ class HistoricDocument extends Model
             'Historic Documents',
             'historic_document'
         );
-    }
-
-    /**
-     * Update metadata / lines / optional replacement PDF. Active records only.
-     *
-     * @param array<string,mixed> $data
-     * @param list<array<string,mixed>> $lines
-     */
-    public function update(int $id, array $data, array $lines, int $userId = 0): bool
-    {
-        $existing = $this->find($id);
-        if (!$existing || ($existing['status'] ?? '') !== 'active') {
-            return false;
-        }
-
-        $type = (string)$data['document_type'];
-        $docDate = (string)$data['document_date'];
-        $latestExpiry = null;
-        foreach ($lines as $ln) {
-            $ex = $ln['expiry_date'] ?? null;
-            if ($ex && ($latestExpiry === null || $ex > $latestExpiry)) {
-                $latestExpiry = $ex;
-            }
-        }
-        $retainClass = (string)($data['retention_class'] ?? '5y');
-        $retainUntil = self::computeRetainUntil($retainClass, $docDate, $latestExpiry);
-
-        $hasAmt = false;
-        try {
-            $hasAmt = (int)$this->db->query(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS
-                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='historic_documents' AND COLUMN_NAME='gross_amount'"
-            )->fetchColumn() > 0;
-        } catch (\Throwable $e) {
-        }
-
-        $sets = [
-            'document_type=?',
-            'title=?',
-            'reference_number=?',
-            'document_date=?',
-            'party_type=?',
-            'party_id=?',
-            'party_name=?',
-            'site_id=?',
-            'retention_class=?',
-            'retain_until=?',
-            'summary=?',
-            'source_note=?',
-            'updated_at=NOW()',
-        ];
-        $params = [
-            $type,
-            $data['title'],
-            $data['reference_number'] ?: null,
-            $docDate,
-            $data['party_type'] ?? 'none',
-            !empty($data['party_id']) ? (int)$data['party_id'] : null,
-            $data['party_name'] ?: null,
-            !empty($data['site_id']) ? (int)$data['site_id'] : null,
-            $retainClass,
-            $retainUntil,
-            $data['summary'] ?: null,
-            $data['source_note'] ?: null,
-        ];
-
-        if ($hasAmt) {
-            array_splice($sets, 3, 0, ['gross_amount=?']);
-            array_splice($params, 3, 0, [
-                ($data['gross_amount'] ?? '') !== '' && $data['gross_amount'] !== null
-                    ? (float)$data['gross_amount'] : null,
-            ]);
-        }
-
-        if (!empty($data['file_path'])) {
-            $sets[] = 'file_path=?';
-            $sets[] = 'original_filename=?';
-            $sets[] = 'mime_type=?';
-            $sets[] = 'sha256=?';
-            $sets[] = 'file_size=?';
-            $params[] = $data['file_path'];
-            $params[] = $data['original_filename'] ?? null;
-            $params[] = $data['mime_type'] ?? null;
-            $params[] = $data['sha256'] ?? null;
-            $params[] = $data['file_size'] ?? null;
-        }
-
-        $params[] = $id;
-        $sql = 'UPDATE historic_documents SET ' . implode(', ', $sets) . ' WHERE id=? AND status=\'active\'';
-        $this->db->prepare($sql)->execute($params);
-        $this->replaceLines($id, $lines);
-        return true;
     }
 }

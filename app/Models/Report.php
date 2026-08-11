@@ -292,8 +292,8 @@ class Report extends Model
             $rows[] = $r;
         }
         foreach ($this->safeAll(
-            "SELECT 'customer' AS party_type, id, customer_name AS name, approval_status, risk_rating AS risk_level, account_status AS status
-             FROM customers WHERE COALESCE(account_status,'active') = 'active' AND approval_status IN ('pending')
+            "SELECT 'customer' AS party_type, id, customer_name AS name, approval_status, risk_level, account_status AS status
+             FROM customers WHERE COALESCE(status,'active') <> 'void' AND approval_status IN ('pending')
              ORDER BY customer_name"
         ) as $r) {
             $rows[] = $r;

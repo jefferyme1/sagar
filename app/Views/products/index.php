@@ -27,12 +27,12 @@ $statusBadge = ['active' => 'success', 'inactive' => 'secondary', 'discontinued'
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Search</label>
             <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-search"></i></span>
-                <input type="text" class="form-control filter-control" name="q" placeholder="Name, SKU, generic..." aria-label="Search products" value="<?= e($q) ?>">
+                <input type="text" class="form-control filter-control" name="q" placeholder="Name, SKU, barcode…" value="<?= e($q) ?>">
             </div>
         </div>
         <div class="col-md-3 col-sm-6">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Category</label>
-            <select class="form-select filter-control" name="category" aria-label="Filter by category">
+            <select class="form-select filter-control" name="category">
                 <option value="">All Categories</option>
                 <?php foreach (['tablet', 'capsule', 'liquid', 'injection', 'topical', 'inhaler', 'other'] as $c): ?>
                 <option value="<?= $c ?>" <?= $catFilter === $c ? 'selected' : '' ?>><?= ucfirst($c) ?></option>
@@ -41,7 +41,7 @@ $statusBadge = ['active' => 'success', 'inactive' => 'secondary', 'discontinued'
         </div>
         <div class="col-md-3 col-sm-6">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Supplier</label>
-            <select class="form-select filter-control" name="supplier_id" aria-label="Filter by supplier">
+            <select class="form-select filter-control" name="supplier_id">
                 <option value="">All Suppliers</option>
                 <?php foreach ($suppliers as $s): ?>
                 <option value="<?= $s['id'] ?>" <?= $supFilter === (int)$s['id'] ? 'selected' : '' ?>><?= e($s['company_name']) ?></option>
@@ -50,7 +50,7 @@ $statusBadge = ['active' => 'success', 'inactive' => 'secondary', 'discontinued'
         </div>
         <div class="col-md-3 col-sm-6">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Status</label>
-            <select class="form-select filter-control" name="status" aria-label="Filter by product status">
+            <select class="form-select filter-control" name="status">
                 <option value="">All</option>
                 <option value="active" <?= $statusFilter === 'active' ? 'selected' : '' ?>>Active</option>
                 <option value="inactive" <?= $statusFilter === 'inactive' ? 'selected' : '' ?>>Inactive</option>
@@ -109,9 +109,9 @@ $statusBadge = ['active' => 'success', 'inactive' => 'secondary', 'discontinued'
                 <td><span class="badge bg-<?= $statusBadge[$p['status']] ?? 'secondary' ?>"><?= ucfirst(e($p['status'])) ?></span></td>
                 <td>
                     <div class="d-flex gap-1 flex-wrap">
-                        <a aria-label="View" href="<?= \App\Core\Url::base() ?>/product/<?= $p['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/product/<?= $p['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('products', 'edit') && ($p['status'] ?? '') !== 'void'): ?>
-                        <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/product/<?= $p['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/product/<?= $p['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
                         <?php endif; ?>
                         <?php if (($p['status'] ?? '') !== 'void'): ?>
                         <?php $moduleSlug='products'; $recordId=(int)$p['id']; $recordLabel=$p['name']??('Product #'.$p['id']); require __DIR__.'/../partials/void_button.php'; ?>

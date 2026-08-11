@@ -61,9 +61,9 @@ function ukDateDel(?string $d): string { if(!$d||$d==='0000-00-00') return '—'
                 <td><span class="badge bg-<?= $statusBadge[$d['status']] ?? 'secondary' ?>"><?= ucfirst(e($d['status'])) ?></span></td>
                 <td>
                     <div class="d-flex gap-1">
-                        <a aria-label="View" href="<?= \App\Core\Url::base() ?>/delivery/<?= $d['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/delivery/<?= $d['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('deliveries','edit') && !in_array($d['status'],['accepted','rejected','void'])): ?>
-                        <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/delivery/<?= $d['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/delivery/<?= $d['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
                         <?php endif; ?>
                         <?php if (($d['status'] ?? '') !== 'void'): ?>
                         <?php $moduleSlug='deliveries'; $recordId=(int)$d['id']; $recordLabel=$d['delivery_reference']??('Delivery #'.$d['id']); require __DIR__.'/../partials/void_button.php'; ?>

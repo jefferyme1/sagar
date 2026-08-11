@@ -106,7 +106,7 @@
                     <option value="20" <?= (float)($item['vr']??20)==20?'selected':'' ?>>20%</option>
                 </select></td>
                 <td><input type="number" class="form-control form-control-sm line-total" name="line_total_display[]" value="<?= e(number_format((float)($item['lt']??0),2,'.','')) ?>" readonly style="background:#f8fafc;"></td>
-                <td><button aria-label="Remove" type="button" class="btn btn-sm btn-outline-danger remove-row-btn" title="Remove"><i class="bi bi-trash"></i></button></td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn" title="Remove"><i class="bi bi-trash"></i></button></td>
             </tr>
             <?php endforeach; ?>
             </tbody>

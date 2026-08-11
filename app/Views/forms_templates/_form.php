@@ -70,15 +70,7 @@ $moduleOptions = FormTemplate::MODULES;
     </div>
     <div class="col-md-6">
         <label class="form-label">Upload controlled blank (PDF / DOCX)</label>
-        <?php
-          $saName = 'template_file';
-          $saId = 'forms_template_file';
-          $saAccept = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-          $saRequired = false;
-          $saInvalidClass = isset($errors['template_file']) ? 'is-invalid' : '';
-          $saAriaLabel = 'Forms template PDF or DOCX';
-          require __DIR__ . '/../partials/smart_attachment.php';
-        ?>
+        <input type="file" name="template_file" class="form-control <?= isset($errors['template_file'])?'is-invalid':'' ?>" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
         <?php if(isset($errors['template_file'])): ?><div class="invalid-feedback"><?= e($errors['template_file']) ?></div><?php endif; ?>
         <?php if(!empty($d['file_path'])): ?><div class="form-text">Current file: <a href="<?= e(fileUrl($d['file_path'])) ?>" target="_blank"><?= e(basename($d['file_path'])) ?></a></div><?php endif; ?>
         <div class="form-text">PDF or DOCX only — issued blank copies download this file with a stamped filename.</div>

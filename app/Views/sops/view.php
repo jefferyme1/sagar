@@ -122,15 +122,7 @@ $statusBadge = [
                 <option value="<?= e($k) ?>"><?= e($lab) ?></option>
                 <?php endforeach; ?>
               </select>
-              <?php
-                $saName = 'sop_attachment_file';
-                $saId = 'sop_attachment_file';
-                $saAccept = '.pdf,.doc,.docx,.jpg,.jpeg,.png';
-                $saRequired = true;
-                $saClass = 'form-control-sm mb-2';
-                $saAriaLabel = 'SOP attachment file';
-                require __DIR__ . '/../partials/smart_attachment.php';
-              ?>
+              <input type="file" name="sop_attachment_file" class="form-control form-control-sm mb-2" required>
               <input type="text" name="attachment_notes" class="form-control form-control-sm mb-2" placeholder="Notes">
               <button class="btn btn-sm btn-primary">Upload</button>
             </form>

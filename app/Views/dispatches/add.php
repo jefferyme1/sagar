@@ -126,35 +126,12 @@
             <label class="form-label">Collection Ref</label>
             <input type="text" class="form-control" name="collection_reference" value="<?= e($d['collection_reference']) ?>" placeholder="e.g. COL-REF-001">
         </div>
-        <div class="col-md-3"><label class="form-label">Signed Consignment PDF / Photo</label><?php
-              $saName = 'signed_consignment_file';
-              $saId = 'dispatch_signed_consignment_file';
-              $saAccept = '.pdf,.jpg,.jpeg,.png';
-              $saRequired = false;
-              $saInvalidClass = isset($errors['signed_consignment_file']) ? 'is-invalid' : '';
-              $saAriaLabel = 'Signed consignment PDF or photo';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?><?php if(isset($errors['signed_consignment_file'])): ?><div class="invalid-feedback d-block"><?= e($errors['signed_consignment_file']) ?></div><?php endif; ?></div>
-        <div class="col-md-3"><label class="form-label">Temperature Logger Proof</label><?php
-              $saName = 'temperature_evidence_file';
-              $saId = 'dispatch_temperature_evidence_file';
-              $saAccept = '.pdf,.jpg,.jpeg,.png,.xls,.xlsx';
-              $saRequired = false;
-              $saAriaLabel = 'Temperature logger proof';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?></div>
+        <div class="col-md-3"><label class="form-label">Signed Consignment PDF / Photo</label><input type="file" class="form-control <?= isset($errors['signed_consignment_file'])?'is-invalid':'' ?>" name="signed_consignment_file" accept=".pdf,.jpg,.jpeg,.png"><?php if(isset($errors['signed_consignment_file'])): ?><div class="invalid-feedback"><?= e($errors['signed_consignment_file']) ?></div><?php endif; ?></div>
+        <div class="col-md-3"><label class="form-label">Temperature Logger Proof</label><input type="file" class="form-control" name="temperature_evidence_file" accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx"></div>
         <div class="col-md-2">
             <label class="form-label">Collection Evidence File</label>
-            <?php
-              $saName = 'collection_evidence_file';
-              $saId = 'dispatch_collection_evidence_file';
-              $saAccept = '.pdf,.jpg,.jpeg,.png,.doc,.docx';
-              $saRequired = false;
-              $saInvalidClass = isset($errors['collection_evidence_file']) ? 'is-invalid' : '';
-              $saAriaLabel = 'Collection evidence file';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?>
-            <?php if (isset($errors['collection_evidence_file'])): ?><div class="invalid-feedback d-block"><?= e($errors['collection_evidence_file']) ?></div><?php endif; ?>
+            <input type="file" class="form-control <?= isset($errors['collection_evidence_file'])?'is-invalid':'' ?>" name="collection_evidence_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+            <?php if (isset($errors['collection_evidence_file'])): ?><div class="invalid-feedback"><?= e($errors['collection_evidence_file']) ?></div><?php endif; ?>
             <div class="form-text" style="font-size:0.68rem;">Signature / POD, max 10MB</div>
         </div>
     </div>

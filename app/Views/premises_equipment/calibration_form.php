@@ -41,17 +41,9 @@
       </div>
       <div class="col-md-4">
         <label class="form-label">Certificate file upload</label>
-        <?php
-          $saName = 'certificate_upload';
-          $saId = 'calibration_certificate_upload';
-          $saAccept = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp,.csv,.txt';
-          $saRequired = false;
-          $saInvalidClass = isset($errors['certificate_file']) ? 'is-invalid' : '';
-          $saAriaLabel = 'Calibration certificate file';
-          $saFormText = 'PDF / image / office docs. Stored under uploads/calibration/.';
-          require __DIR__ . '/../partials/smart_attachment.php';
-        ?>
+        <input type="file" name="certificate_upload" class="form-control <?= isset($errors['certificate_file']) ? 'is-invalid' : '' ?>" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp,.csv,.txt">
         <?php if (isset($errors['certificate_file'])): ?><div class="invalid-feedback d-block"><?= e($errors['certificate_file']) ?></div><?php endif; ?>
+        <div class="form-text">PDF / image / office docs. Stored under uploads/calibration/.</div>
       </div>
       <div class="col-md-4">
         <label class="form-label">Notes</label>

@@ -64,7 +64,9 @@ flash('flash_error');
               $moduleSlug = 'premises_equipment';
               $recordId = (int)$c['id'];
               $recordLabel = $c['contractor_name'] ?? ('contractor #' . $c['id']);
+              $voidButtonRequiredAction = 'void';
               require __DIR__ . '/../partials/void_button.php';
+              unset($voidButtonRequiredAction);
               ?>
             <?php endif; ?>
           </td>

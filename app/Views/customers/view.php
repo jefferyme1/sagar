@@ -138,14 +138,9 @@ require __DIR__ . '/../partials/party_verification_panel.php';
         $partyContacts = $partyContacts ?? [];
         require __DIR__ . '/../partials/party_contacts_panel.php';
         ?>
-        <?php require __DIR__ . '/../partials/party_credit_exposure.php'; ?>
         <div class="form-card mb-3">
             <div class="d-flex justify-content-between align-items-center mb-2"><div class="section-heading mb-0">Sales / Customer Invoices</div><div><a class="btn btn-sm btn-outline-primary" href="<?= \App\Core\Url::base() ?>/sales-order/create?customer_id=<?= (int)$id ?>">New sales order</a> <a class="btn btn-sm btn-primary" href="<?= \App\Core\Url::base() ?>/customer-invoice/create?customer_id=<?= (int)$id ?>">New invoice</a></div></div>
-            <div class="small text-muted mb-2">Default payment terms: <?= e($cust['payment_terms']??'—') ?>
-              <?php if (!empty($cust['payment_cycle'])): ?>
-              · cycle: <?= e(\App\Helpers\PaymentTermHelper::CYCLES[\App\Helpers\PaymentTermHelper::normalizeCycle($cust['payment_cycle'])] ?? $cust['payment_cycle']) ?>
-              <?php endif; ?>
-            </div>
+            <div class="small text-muted mb-2">Default payment terms: <?= e($cust['payment_terms']??'—') ?></div>
             <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Invoice</th><th>Type</th><th>Date</th><th>Terms / Due</th><th>Status</th><th class="text-end">Total</th></tr></thead><tbody>
             <?php if(empty($customerInvoices)): ?><tr><td colspan="6" class="text-center text-muted">No customer invoices yet.</td></tr><?php else: foreach($customerInvoices as $inv): ?><tr>
               <td><a href="<?= \App\Core\Url::base() ?>/customer-invoice/<?= (int)$inv['id'] ?>"><?= e($inv['invoice_number']) ?></a></td><td><?= e(ucfirst($inv['invoice_type'])) ?></td><td><?= ukDateC($inv['invoice_date']) ?></td><td><?= e($inv['payment_terms_label']??'—') ?> · <?= ukDateC($inv['due_date']??null) ?></td><td><?= e($inv['payment_status']) ?></td><td class="text-end">£<?= number_format((float)$inv['gross_amount'],2) ?></td>

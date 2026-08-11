@@ -67,27 +67,13 @@
         <div class="col-md-3">
             <label class="form-label">Supplier Confirmation File</label>
             <?php if (!empty($pr['supplier_confirmation_file'])): ?><div class="mb-1"><a href="<?= \App\Core\Url::base() ?>/<?= e($pr['supplier_confirmation_file']) ?>" target="_blank" class="text-decoration-none"><i class="bi bi-paperclip me-1"></i>Current confirmation — View</a></div><?php endif; ?>
-            <?php
-              $saName = 'supplier_confirmation_file';
-              $saId = 'pr_edit_supplier_confirmation_file';
-              $saAccept = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
-              $saRequired = false;
-              $saAriaLabel = 'Supplier confirmation file';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?>
+            <input type="file" class="form-control" name="supplier_confirmation_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
             <div class="form-text" style="font-size:0.70rem;">Leave empty to keep existing</div>
         </div>
         <div class="col-md-3">
             <label class="form-label">Supplier Invoice File</label>
             <?php if (!empty($pr['supplier_invoice_file'])): ?><div class="mb-1"><a href="<?= \App\Core\Url::base() ?>/<?= e($pr['supplier_invoice_file']) ?>" target="_blank" class="text-decoration-none"><i class="bi bi-paperclip me-1"></i>Current invoice — View</a></div><?php endif; ?>
-            <?php
-              $saName = 'supplier_invoice_file';
-              $saId = 'pr_edit_supplier_invoice_file';
-              $saAccept = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
-              $saRequired = false;
-              $saAriaLabel = 'Supplier invoice file';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?>
+            <input type="file" class="form-control" name="supplier_invoice_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
         </div>
         <div class="col-md-3"><label class="form-label">Notes</label><input type="text" class="form-control" name="notes" value="<?= e($d['notes']) ?>"></div>
     </div>

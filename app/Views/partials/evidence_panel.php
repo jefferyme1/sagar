@@ -54,15 +54,7 @@ $evidenceRecordId = (int)($evidenceRecordId ?? 0);
     </div>
     <div class="col-md-3">
       <label class="form-label small mb-0">File *</label>
-      <?php
-        $saName = 'evidence_file';
-        $saId = 'evidence_panel_file';
-        $saAccept = '.pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx';
-        $saRequired = true;
-        $saClass = 'form-control-sm';
-        $saAriaLabel = 'Evidence attachment file';
-        require __DIR__ . '/smart_attachment.php';
-      ?>
+      <input type="file" name="evidence_file" class="form-control form-control-sm" required>
     </div>
     <div class="col-md-2">
       <button class="btn btn-sm btn-primary w-100">Attach</button>

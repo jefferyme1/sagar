@@ -3,7 +3,7 @@ use App\Models\SecureCredential;
 flash('flash_success'); flash('flash_error');
 $st = (string)($row['status'] ?? 'placeholder');
 $canEdit = hasAccess('secure_credentials', 'edit');
-$canVoid = hasAccess('secure_credentials', 'delete');
+$canVoid = hasAccess('secure_credentials', 'void');
 $nextStatuses = $nextStatuses ?? [];
 ?>
 <div class="page-header">

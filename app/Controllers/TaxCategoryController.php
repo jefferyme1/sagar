@@ -37,7 +37,7 @@ class TaxCategoryController extends Controller
         }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
-            $this->requireAccess('tax_categories', 'delete');
+            $this->requireAccess('tax_categories', 'void');
             $this->verifyCsrf();
             $id = (int)$_POST['void_id'];
             $result = $m->voidRecord($id, trim((string)($_POST['void_reason'] ?? '')));
@@ -98,7 +98,7 @@ class TaxCategoryController extends Controller
         }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
-            $this->requireAccess('tax_categories', 'delete');
+            $this->requireAccess('tax_categories', 'void');
             $this->verifyCsrf();
             $result = $m->voidRecord($id, trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {

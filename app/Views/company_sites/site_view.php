@@ -133,15 +133,7 @@ $canVoid = hasAccess('company_sites', 'void');
       </div>
       <div class="col-md-3">
         <label class="form-label">File *</label>
-        <?php
-          $saName = 'doc_file';
-          $saId = 'site_doc_file';
-          $saAccept = '.pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx';
-          $saRequired = true;
-          $saClass = 'form-control-sm';
-          $saAriaLabel = 'Site document file';
-          require __DIR__ . '/../partials/smart_attachment.php';
-        ?>
+        <input type="file" name="doc_file" class="form-control form-control-sm" required>
       </div>
       <div class="col-md-2">
         <label class="form-label">Notes</label>

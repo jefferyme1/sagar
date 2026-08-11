@@ -30,8 +30,8 @@ class Qualification extends Model
 
     public const DECISIONS = [
         'pending' => 'Pending',
-        'approved' => 'Approve — full approval',
-        'conditional' => 'Conditional — partial / temporary approval',
+        'approved' => 'Approved',
+        'conditional' => 'Conditional Approval',
         'rejected' => 'Rejected',
         'suspended' => 'Suspended',
     ];
@@ -40,8 +40,8 @@ class Qualification extends Model
         'draft' => 'Draft',
         'in_progress' => 'In progress',
         'pending_rp' => 'Pending RP approval',
-        'approved' => 'Approved (full)',
-        'conditional' => 'Conditional (partial / temporary)',
+        'approved' => 'Approved',
+        'conditional' => 'Conditional',
         'rejected' => 'Rejected',
         'suspended' => 'Suspended',
         'under_review' => 'Under review',
@@ -83,17 +83,14 @@ class Qualification extends Model
         'na' => ['not_started', 'received'],
     ];
 
-    /** Default GDP account-opening checklist (customer & supplier). Interactive Yes/Received/N/A UI. */
+    /** Default GDP account-opening checklist (same structure for customer & supplier). */
     public const CHECKLIST_TEMPLATE = [
-        ['account_opening', 'Account opening form', 'Completed application with legal entity, contacts and intended activities.', 1, 10],
+        ['account_opening', 'Account opening form', 'Completed account opening / customer-supplier application with contacts and activities.', 1, 10],
         ['company_identity', 'Company identity checks', 'Companies House / VAT / trading name verification.', 1, 20],
         ['licences', 'Licences & authorisations', 'WDA / pharmacy / manufacturer / specials licences as applicable; copies held.', 1, 30],
-        ['gdp_certificate', 'GDP / quality certificate', 'Current GDP certificate or equivalent quality evidence on file.', 1, 35],
         ['due_diligence', 'Due diligence questionnaire', 'Questionnaire, references, MHRA/GDP status checks.', 1, 40],
         ['risk_assessment', 'Risk assessment', 'Documented risk rating and rationale.', 1, 50],
         ['technical_agreement', 'Technical / quality agreement', 'Signed GDP responsibilities agreement (both parties).', 1, 60],
-        ['sops_quality_system', 'SOPs / quality system', 'Partner confirms documented SOPs covering receipt, storage, dispatch, recall.', 0, 65],
-        ['temperature_control', 'Temperature control capability', 'Ambient and/or cold-chain capability confirmed where products require it.', 0, 68],
         ['competency_contacts', 'Key contacts & competency', 'Named quality/RP/recall contacts and competency notes.', 1, 70],
         ['communication', 'Direct email / communication trail', 'Quality, recall and accounts email evidence.', 1, 80],
         ['signature_pack', 'Signed agreements pack', 'Wet-ink or e-signed agreements uploaded.', 1, 90],
@@ -121,27 +118,7 @@ class Qualification extends Model
 
     private function baseSql(): string
     {
-        if (!$this->hasDossierColumns()) {
-            return self::BASE;
-        }
-        $sql = self::BASE_DOSSIER;
-        if ($this->hasSubmissionColumns()) {
-            $sql = str_replace(
-                'r.name rp_approved_by_name, u.name created_by_name,',
-                'r.name rp_approved_by_name, u.name created_by_name, sb.name submitted_by_name,',
-                $sql
-            );
-            $sql .= ' LEFT JOIN users sb ON sb.id=q.submitted_by';
-        }
-        if ($this->hasReturnColumns()) {
-            $sql = str_replace(
-                'r.name rp_approved_by_name, u.name created_by_name,',
-                'r.name rp_approved_by_name, u.name created_by_name, rb.name returned_by_name,',
-                $sql
-            );
-            $sql .= ' LEFT JOIN users rb ON rb.id=q.returned_by';
-        }
-        return $sql;
+        return $this->hasDossierColumns() ? self::BASE_DOSSIER : self::BASE;
     }
 
     public function rows(array $f = []): array
@@ -166,23 +143,6 @@ class Qualification extends Model
         if (!empty($f['site_id'])) {
             $w[] = 'q.site_id=?';
             $p[] = (int)$f['site_id'];
-        }
-        if ($this->hasReturnColumns()) {
-            $returnedSql = "q.dossier_status IN ('draft','in_progress','under_review')
-                AND q.returned_at IS NOT NULL
-                AND (q.submitted_at IS NULL OR q.returned_at > q.submitted_at)";
-            if (($f['queue'] ?? '') === 'returned') {
-                $w[] = '(' . $returnedSql . ')';
-            } elseif (($f['queue'] ?? '') === 'working') {
-                $w[] = "q.dossier_status IN ('draft','in_progress','under_review')";
-                $w[] = 'NOT (' . $returnedSql . ')';
-            } elseif (($f['queue'] ?? '') === 'awaiting_rp') {
-                $w[] = "q.dossier_status='pending_rp'";
-            }
-        } elseif (($f['queue'] ?? '') === 'working') {
-            $w[] = "q.dossier_status IN ('draft','in_progress','under_review')";
-        } elseif (($f['queue'] ?? '') === 'awaiting_rp') {
-            $w[] = "q.dossier_status='pending_rp'";
         }
         $scope = \App\Helpers\Auth::siteScopeSql('q.site_id');
         $w[] = $scope['sql'];
@@ -274,7 +234,6 @@ class Qualification extends Model
 
     public function create(array $d, int $by): int
     {
-        $d = $this->normalisePartySelection($d);
         $d = $this->applySiteId($d);
         $num = $this->nextNumber($d['party_type']);
         $hasDossier = $this->hasDossierColumns();
@@ -318,8 +277,9 @@ class Qualification extends Model
 
     public function update(int $id, array $d): void
     {
-        $this->assertDossierEditable($id);
-        $d = $this->normalisePartySelection($d);
+        if ($this->isVoid($id)) {
+            throw new \RuntimeException('Cannot update a voided qualification dossier.');
+        }
         $d = $this->applySiteId($d);
         if ($this->hasDossierColumns()) {
             $this->db->prepare(
@@ -348,20 +308,6 @@ class Qualification extends Model
         $this->refreshCompleteness($id);
     }
 
-    public function normalisePartySelection(array $d): array
-    {
-        $type = (string)($d['party_type'] ?? '');
-        if (!isset(self::TYPES[$type])) {
-            throw new \InvalidArgumentException('Qualification party type must be customer or supplier.');
-        }
-        if ($type === 'customer') {
-            $d['supplier_id'] = null;
-        } else {
-            $d['customer_id'] = null;
-        }
-        return $d;
-    }
-
     public function checklist(int $qualificationId): array
     {
         try {
@@ -386,70 +332,24 @@ class Qualification extends Model
         try {
             if ($itemId) {
                 $s = $this->db->prepare(
-                    "SELECT d.*, u.name uploaded_by_name FROM qualification_documents d
+                    'SELECT d.*, u.name uploaded_by_name FROM qualification_documents d
                      LEFT JOIN users u ON u.id=d.uploaded_by
-                     WHERE d.qualification_id=? AND d.checklist_item_id=?
-                     ORDER BY FIELD(COALESCE(d.status,'active'),'active','superseded','void'), d.id DESC"
+                     WHERE d.qualification_id=? AND d.checklist_item_id=? ORDER BY d.id DESC'
                 );
                 $s->execute([$qualificationId, $itemId]);
             } else {
                 $s = $this->db->prepare(
-                    "SELECT d.*, u.name uploaded_by_name, ci.title AS checklist_title FROM qualification_documents d
+                    'SELECT d.*, u.name uploaded_by_name, ci.title AS checklist_title FROM qualification_documents d
                      LEFT JOIN users u ON u.id=d.uploaded_by
                      LEFT JOIN qualification_checklist_items ci ON ci.id=d.checklist_item_id
-                     WHERE d.qualification_id=?
-                     ORDER BY FIELD(COALESCE(d.status,'active'),'active','superseded','void'), d.id DESC"
+                     WHERE d.qualification_id=? ORDER BY d.id DESC'
                 );
                 $s->execute([$qualificationId]);
             }
             return $s->fetchAll();
         } catch (\Throwable $e) {
-            // Fail soft when FIELD()/status is unavailable on older schemas.
-            try {
-                if ($itemId) {
-                    $s = $this->db->prepare(
-                        'SELECT d.*, u.name uploaded_by_name FROM qualification_documents d
-                         LEFT JOIN users u ON u.id=d.uploaded_by
-                         WHERE d.qualification_id=? AND d.checklist_item_id=? ORDER BY d.id DESC'
-                    );
-                    $s->execute([$qualificationId, $itemId]);
-                } else {
-                    $s = $this->db->prepare(
-                        'SELECT d.*, u.name uploaded_by_name, ci.title AS checklist_title FROM qualification_documents d
-                         LEFT JOIN users u ON u.id=d.uploaded_by
-                         LEFT JOIN qualification_checklist_items ci ON ci.id=d.checklist_item_id
-                         WHERE d.qualification_id=? ORDER BY d.id DESC'
-                    );
-                    $s->execute([$qualificationId]);
-                }
-                return $s->fetchAll();
-            } catch (\Throwable $e2) {
-                return [];
-            }
+            return [];
         }
-    }
-
-    /**
-     * Active (and superseded) documents keyed by checklist_item_id for per-item UI.
-     * Unlinked documents (null checklist_item_id) are omitted here — they remain in documents().
-     *
-     * @return array<int, list<array<string,mixed>>>
-     */
-    public function documentsGroupedByChecklistItem(int $qualificationId): array
-    {
-        $grouped = [];
-        foreach ($this->documents($qualificationId) as $doc) {
-            $itemId = (int)($doc['checklist_item_id'] ?? 0);
-            if ($itemId <= 0) {
-                continue;
-            }
-            $status = (string)($doc['status'] ?? 'active');
-            if ($status === 'void') {
-                continue;
-            }
-            $grouped[$itemId][] = $doc;
-        }
-        return $grouped;
     }
 
     public function licenceReviews(int $qualificationId): array
@@ -484,16 +384,6 @@ class Qualification extends Model
         if (!$this->isAllowedItemStatusChange($from, $status, $item)) {
             throw new \InvalidArgumentException("Cannot move checklist from {$from} to {$status}. Use Advance.");
         }
-        $naReason = trim((string)($d['na_reason'] ?? ''));
-        if ($status === 'na') {
-            if ($naReason === '') {
-                throw new \InvalidArgumentException('A non-empty N/A rationale is required.');
-            }
-            $this->assertNaRationaleStorable();
-        }
-        if ($status === 'verified') {
-            $this->assertVerifiedHasEvidence($item);
-        }
         $verifiedBy = $item['verified_by'] ?? null;
         $verifiedAt = $item['verified_at'] ?? null;
         if ($status === 'verified') {
@@ -511,10 +401,6 @@ class Qualification extends Model
             $verifiedBy,
             $verifiedAt,
         ];
-        if ($this->hasChecklistNaReason()) {
-            $sets .= ', na_reason=?';
-            $params[] = $status === 'na' ? $naReason : ($item['na_reason'] ?? null);
-        }
         if ($from !== $status && $this->hasChecklistStatusChangedAt()) {
             $sets .= ', status_changed_at=NOW()';
         }
@@ -563,10 +449,8 @@ class Qualification extends Model
         if (!$item) {
             return ['ok' => false, 'message' => 'Checklist item not found.', 'from' => null, 'to' => null, 'requires_esign' => false];
         }
-        try {
-            $this->assertDossierEditable((int)($item['qualification_id'] ?? 0));
-        } catch (\RuntimeException $e) {
-            return ['ok' => false, 'message' => $e->getMessage(), 'from' => null, 'to' => null, 'requires_esign' => false];
+        if ($this->isVoid((int)($item['qualification_id'] ?? 0))) {
+            return ['ok' => false, 'message' => 'Dossier is void; checklist cannot change.', 'from' => null, 'to' => null, 'requires_esign' => false];
         }
         $from = (string)($item['status'] ?? 'not_started');
         if ($from === 'verified' && $to !== 'verified') {
@@ -574,24 +458,6 @@ class Qualification extends Model
         }
         if (!in_array($to, $this->allowedNextItemStatuses($from, $item), true)) {
             return ['ok' => false, 'message' => "Cannot move from {$from} to {$to}.", 'from' => $from, 'to' => $to, 'requires_esign' => false];
-        }
-        $naReason = trim((string)($extra['na_reason'] ?? ''));
-        if ($to === 'na') {
-            if ($naReason === '') {
-                return ['ok' => false, 'message' => 'A non-empty N/A rationale is required.', 'from' => $from, 'to' => $to, 'requires_esign' => false];
-            }
-            try {
-                $this->assertNaRationaleStorable();
-            } catch (\RuntimeException $e) {
-                return ['ok' => false, 'message' => $e->getMessage(), 'from' => $from, 'to' => $to, 'requires_esign' => false];
-            }
-        }
-        if ($to === 'verified') {
-            try {
-                $this->assertVerifiedHasEvidence($item);
-            } catch (\InvalidArgumentException $e) {
-                return ['ok' => false, 'message' => $e->getMessage(), 'from' => $from, 'to' => $to, 'requires_esign' => false];
-            }
         }
 
         $sets = ['status=?'];
@@ -607,10 +473,6 @@ class Qualification extends Model
         if (!empty($extra['notes'])) {
             $sets[] = 'notes=?';
             $params[] = $extra['notes'];
-        }
-        if ($this->hasChecklistNaReason()) {
-            $sets[] = 'na_reason=?';
-            $params[] = $to === 'na' ? $naReason : ($item['na_reason'] ?? null);
         }
         if (array_key_exists('due_date', $extra)) {
             $sets[] = 'due_date=?';
@@ -645,65 +507,6 @@ class Qualification extends Model
             $v = (int)$this->db->query(
                 "SELECT COUNT(*) FROM information_schema.COLUMNS
                  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qualification_checklist_items' AND COLUMN_NAME = 'status_changed_at'"
-            )->fetchColumn() > 0;
-        } catch (\Throwable $e) {
-            $v = false;
-        }
-        return $v;
-    }
-
-    /**
-     * Verified requires at least one active evidence document (N/A is the no-document path).
-     */
-    private function assertVerifiedHasEvidence(array $item): void
-    {
-        $itemId = (int)($item['id'] ?? 0);
-        if ($itemId <= 0) {
-            throw new \InvalidArgumentException('Checklist item not found.');
-        }
-        $docs = (int)($item['doc_count'] ?? -1);
-        if ($docs < 0) {
-            try {
-                $st = $this->db->prepare(
-                    "SELECT COUNT(*) FROM qualification_documents
-                     WHERE checklist_item_id=? AND status='active'"
-                );
-                $st->execute([$itemId]);
-                $docs = (int)$st->fetchColumn();
-            } catch (\Throwable $e) {
-                $docs = 0;
-            }
-        }
-        if ($docs < 1) {
-            throw new \InvalidArgumentException(
-                'Cannot mark verified without an active evidence document. Upload evidence first, or mark N/A with a rationale.'
-            );
-        }
-    }
-
-    /**
-     * N/A must never complete while its rationale cannot be stored on the dedicated column.
-     */
-    private function assertNaRationaleStorable(): void
-    {
-        if (!$this->hasChecklistNaReason()) {
-            throw new \RuntimeException(
-                'N/A cannot be recorded: the qualification_checklist_items.na_reason column is missing. '
-                . 'Apply migration 291_qualification_dossier_phase_ab, then retry.'
-            );
-        }
-    }
-
-    protected function hasChecklistNaReason(): bool
-    {
-        static $v = null;
-        if ($v !== null) {
-            return $v;
-        }
-        try {
-            $v = (int)$this->db->query(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS
-                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qualification_checklist_items' AND COLUMN_NAME = 'na_reason'"
             )->fetchColumn() > 0;
         } catch (\Throwable $e) {
             $v = false;
@@ -746,10 +549,8 @@ class Qualification extends Model
         if (!$doc) {
             return ['ok' => false, 'message' => 'Document not found.', 'from' => null, 'to' => null, 'requires_esign' => false];
         }
-        try {
-            $this->assertDossierEditable((int)($doc['qualification_id'] ?? 0));
-        } catch (\RuntimeException $e) {
-            return ['ok' => false, 'message' => $e->getMessage(), 'from' => null, 'to' => null, 'requires_esign' => false];
+        if ($this->isVoid((int)($doc['qualification_id'] ?? 0))) {
+            return ['ok' => false, 'message' => 'Dossier is void; documents cannot change.', 'from' => null, 'to' => null, 'requires_esign' => false];
         }
         $from = (string)$doc['status'];
         if (in_array($from, ['superseded', 'void'], true)) {
@@ -789,7 +590,9 @@ class Qualification extends Model
         if (!$doc) {
             return ['ok' => false, 'message' => 'Document not found.'];
         }
-        $this->assertDossierEditable((int)($doc['qualification_id'] ?? 0));
+        if ($this->isVoid((int)($doc['qualification_id'] ?? 0))) {
+            return ['ok' => false, 'message' => 'Dossier is void; documents cannot change.'];
+        }
         if (($doc['status'] ?? '') === 'void') {
             return ['ok' => false, 'message' => 'Document is already void.'];
         }
@@ -954,17 +757,10 @@ class Qualification extends Model
 
     /**
      * RP approval: required checklist verified (+ docs on required items), password already checked by controller.
-     * @param array{review_due_date?:?string} $extra Optional review/expiry date for conditional approval (existing column).
      */
-    public function rpApprove(int $id, string $decision, int $rpUserId, string $notes = '', array $extra = []): void
+    public function rpApprove(int $id, string $decision, int $rpUserId, string $notes = ''): void
     {
-        $rowBefore = $this->find($id);
-        if (!$rowBefore || ($rowBefore['status'] ?? 'active') === 'void') {
-            throw new \RuntimeException('Cannot decide a voided or missing qualification dossier.');
-        }
-        if ((string)($rowBefore['dossier_status'] ?? '') !== 'pending_rp') {
-            throw new \RuntimeException('RP decision is only available for a dossier awaiting RP approval.');
-        }
+        $this->assertDossierEditable($id);
         if (!in_array($decision, ['approved', 'conditional', 'rejected', 'suspended'], true)) {
             throw new \InvalidArgumentException('Invalid RP decision.');
         }
@@ -994,37 +790,16 @@ class Qualification extends Model
             default => 'pending_rp',
         };
 
-        $reviewDue = trim((string)($extra['review_due_date'] ?? ''));
-        if ($reviewDue !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $reviewDue)) {
-            throw new \InvalidArgumentException('Invalid review / expiry date.');
-        }
-        if ($reviewDue !== '' && $reviewDue < date('Y-m-d')) {
-            throw new \InvalidArgumentException('Review / expiry date must be today or a future date.');
-        }
-
         if ($this->hasDossierColumns()) {
-            if ($reviewDue !== '' && $decision === 'conditional') {
-                $this->db->prepare(
-                    'UPDATE qualifications SET approval_decision=?, dossier_status=?, rp_approved_by=?, rp_approval_date=CURDATE(), review_due_date=?, notes=CONCAT(IFNULL(notes,\'\'), ?) WHERE id=?'
-                )->execute([
-                    $decision,
-                    $dossier,
-                    $rpUserId,
-                    $reviewDue,
-                    $notes !== '' ? ("\n[RP " . date('Y-m-d H:i') . '] ' . $notes) : '',
-                    $id,
-                ]);
-            } else {
-                $this->db->prepare(
-                    'UPDATE qualifications SET approval_decision=?, dossier_status=?, rp_approved_by=?, rp_approval_date=CURDATE(), notes=CONCAT(IFNULL(notes,\'\'), ?) WHERE id=?'
-                )->execute([
-                    $decision,
-                    $dossier,
-                    $rpUserId,
-                    $notes !== '' ? ("\n[RP " . date('Y-m-d H:i') . '] ' . $notes) : '',
-                    $id,
-                ]);
-            }
+            $this->db->prepare(
+                'UPDATE qualifications SET approval_decision=?, dossier_status=?, rp_approved_by=?, rp_approval_date=CURDATE(), notes=CONCAT(IFNULL(notes,\'\'), ?) WHERE id=?'
+            )->execute([
+                $decision,
+                $dossier,
+                $rpUserId,
+                $notes !== '' ? ("\n[RP " . date('Y-m-d H:i') . '] ' . $notes) : '',
+                $id,
+            ]);
         } else {
             $this->db->prepare(
                 'UPDATE qualifications SET approval_decision=?, rp_approved_by=?, rp_approval_date=CURDATE() WHERE id=?'
@@ -1063,14 +838,13 @@ class Qualification extends Model
     /**
      * Signature-ready RP approval recipients for pending-RP notifications/tasks.
      * Requires: active user + (role=rp OR active dated RP delegation)
-     * + active approval e-sign profile. Qualifications view is implied by RP
-     * authority (same rule as dossier view) so staging RP users without a
-     * seeded permissions row can still receive submissions.
+     * + explicit qualifications can_view + active approval e-sign profile.
      *
      * @return list<array{id:int,name:string,role:string}>
      */
     public function resolveSignatureReadyRpRecipients(): array
     {
+        $permModel = new Permission();
         $esign = new ElectronicSignature();
         $stmt = $this->db->query(
             "SELECT id, name, role, status FROM users
@@ -1086,6 +860,10 @@ class Qualification extends Model
             if (!$isRp && !$hasDelegation) {
                 continue;
             }
+            $perms = $permModel->forUser($uid);
+            if ((int)($perms['qualifications']['can_view'] ?? 0) !== 1) {
+                continue;
+            }
             if ($esign->activeForUser($uid, 'approval') === []) {
                 continue;
             }
@@ -1098,52 +876,6 @@ class Qualification extends Model
         return $out;
     }
 
-    /**
-     * Human-readable blockers when no signature-ready RP recipient exists.
-     * @return list<string>
-     */
-    public function explainMissingRpSubmitRecipients(): array
-    {
-        $esign = new ElectronicSignature();
-        $reasons = [];
-        $candidates = 0;
-        try {
-            $stmt = $this->db->query(
-                "SELECT id, name, role, status FROM users
-                 WHERE COALESCE(status,'') = 'active'
-                   AND (role = 'rp' OR id IN (
-                        SELECT delegate_user_id FROM authority_delegations
-                        WHERE COALESCE(status,'active')='active'
-                          AND authority_type='rp'
-                          AND CURDATE() BETWEEN start_date AND end_date
-                   ))
-                 ORDER BY id ASC"
-            );
-            $rows = $stmt->fetchAll();
-        } catch (\Throwable $e) {
-            $rows = $this->db->query(
-                "SELECT id, name, role, status FROM users
-                 WHERE COALESCE(status,'') = 'active' AND role = 'rp'
-                 ORDER BY id ASC"
-            )->fetchAll();
-        }
-        foreach ($rows as $u) {
-            $candidates++;
-            $uid = (int)$u['id'];
-            if ($esign->activeForUser($uid, 'approval') === []) {
-                $reasons[] = ($u['name'] ?? ('User #' . $uid))
-                    . ' needs an active Electronic Signature profile with purpose Approval.';
-            }
-        }
-        if ($candidates === 0) {
-            $reasons[] = 'No active RP user (or active RP delegation) exists.';
-        }
-        if ($reasons === []) {
-            $reasons[] = 'No signature-ready RP recipient is available.';
-        }
-        return $reasons;
-    }
-
     /** Count non-void supplier dossiers awaiting RP approval. */
     public function countPendingRpSupplierDossiers(): int
     {
@@ -1153,37 +885,6 @@ class Qualification extends Model
                       AND q.dossier_status='pending_rp'
                       AND COALESCE(q.status,'active') <> 'void'";
             return (int)$this->db->query($sql)->fetchColumn();
-        } catch (\Throwable $e) {
-            return 0;
-        }
-    }
-
-    /** Count non-void customer and/or supplier dossiers awaiting RP approval, within site scope. */
-    public function countPendingRpDossiers(?string $partyType = null): int
-    {
-        if ($partyType !== null && !isset(self::TYPES[$partyType])) {
-            throw new \InvalidArgumentException('Qualification party type must be customer or supplier.');
-        }
-
-        try {
-            $where = [
-                "q.dossier_status='pending_rp'",
-                "COALESCE(q.status,'active') <> 'void'",
-            ];
-            $params = [];
-            if ($partyType !== null) {
-                $where[] = 'q.party_type=?';
-                $params[] = $partyType;
-            }
-            $scope = \App\Helpers\Auth::siteScopeSql('q.site_id');
-            $where[] = $scope['sql'];
-            $params = array_merge($params, $scope['params']);
-
-            $stmt = $this->db->prepare(
-                'SELECT COUNT(*) FROM qualifications q WHERE ' . implode(' AND ', $where)
-            );
-            $stmt->execute($params);
-            return (int)$stmt->fetchColumn();
         } catch (\Throwable $e) {
             return 0;
         }
@@ -1213,96 +914,6 @@ class Qualification extends Model
         )->execute([$id]);
     }
 
-    /**
-     * Return a locked pending submission to staff correction without weakening RP authority checks.
-     *
-     * @param list<int> $itemIds
-     * @return list<array{id:int,title:string}>
-     */
-    public function returnForCorrection(int $id, int $returnedBy, string $reason, array $itemIds): array
-    {
-        $reason = trim($reason);
-        if ($reason === '') {
-            throw new \InvalidArgumentException('A non-empty return reason is required.');
-        }
-        if (!$this->hasReturnColumns()) {
-            throw new \RuntimeException('Qualification return metadata migration 291 is required.');
-        }
-        $row = $this->find($id);
-        if (!$row || ($row['status'] ?? 'active') === 'void') {
-            throw new \RuntimeException('Qualification dossier not found or void.');
-        }
-        if ((string)($row['dossier_status'] ?? '') !== 'pending_rp') {
-            throw new \RuntimeException('Only a dossier awaiting RP approval can be returned.');
-        }
-
-        $selected = [];
-        $wanted = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn(int $v): bool => $v > 0)));
-        if ($wanted !== []) {
-            $placeholders = implode(',', array_fill(0, count($wanted), '?'));
-            $stmt = $this->db->prepare(
-                "SELECT id, title FROM qualification_checklist_items
-                 WHERE qualification_id=? AND id IN ({$placeholders})
-                   AND COALESCE(row_status,'active')<>'void'
-                 ORDER BY sort_order, id"
-            );
-            $stmt->execute(array_merge([$id], $wanted));
-            $selected = array_map(
-                static fn(array $it): array => ['id' => (int)$it['id'], 'title' => (string)$it['title']],
-                $stmt->fetchAll()
-            );
-            if (count($selected) !== count($wanted)) {
-                throw new \InvalidArgumentException('One or more selected correction items do not belong to this dossier.');
-            }
-        }
-
-        $this->db->prepare(
-            "UPDATE qualifications
-             SET dossier_status='in_progress',
-                 approval_decision='pending',
-                 returned_by=?,
-                 returned_at=NOW(),
-                 return_reason=?,
-                 return_item_ids=?,
-                 return_submission_version=?
-             WHERE id=? AND dossier_status='pending_rp'"
-        )->execute([
-            $returnedBy,
-            $reason,
-            json_encode(array_column($selected, 'id'), JSON_THROW_ON_ERROR),
-            (int)($row['submission_version'] ?? 0),
-            $id,
-        ]);
-        return $selected;
-    }
-
-    /** @return list<array{id:int,title:string}> */
-    public function returnedCorrectionItems(array $row, array $checklist): array
-    {
-        $ids = json_decode((string)($row['return_item_ids'] ?? ''), true);
-        if (!is_array($ids)) {
-            return [];
-        }
-        $wanted = array_map('intval', $ids);
-        $out = [];
-        foreach ($checklist as $item) {
-            if (in_array((int)$item['id'], $wanted, true)) {
-                $out[] = ['id' => (int)$item['id'], 'title' => (string)$item['title']];
-            }
-        }
-        return $out;
-    }
-
-    public function isActivelyReturned(array $row): bool
-    {
-        if (!in_array((string)($row['dossier_status'] ?? ''), ['draft', 'in_progress', 'under_review'], true)
-            || empty($row['returned_at'])
-        ) {
-            return false;
-        }
-        return empty($row['submitted_at']) || strtotime((string)$row['returned_at']) > strtotime((string)$row['submitted_at']);
-    }
-
     private function hasSubmissionColumns(): bool
     {
         static $cache = null;
@@ -1322,74 +933,31 @@ class Qualification extends Model
         return $cache;
     }
 
-    private function hasReturnColumns(): bool
-    {
-        static $cache = null;
-        if ($cache !== null) {
-            return $cache;
-        }
-        try {
-            $n = (int)$this->db->query(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS
-                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='qualifications'
-                   AND COLUMN_NAME IN ('returned_by','returned_at','return_reason','return_item_ids','return_submission_version')"
-            )->fetchColumn();
-            $cache = $n >= 5;
-        } catch (\Throwable $e) {
-            $cache = false;
-        }
-        return $cache;
-    }
-
     /** @return list<string> */
     public function incompleteRequiredItems(int $qualificationId, bool $includeRpApproval = true): array
     {
-        return array_map(
-            static fn(array $gap): string => $gap['title'] . ' (' . $gap['missing'] . ')',
-            $this->missingRequiredDetails($qualificationId, $includeRpApproval)
-        );
-    }
-
-    /**
-     * @return list<array{item_id:int,title:string,missing:string,is_required:bool}>
-     */
-    public function missingRequiredDetails(int $qualificationId, bool $includeRpApproval = true): array
-    {
+        $items = $this->checklist($qualificationId);
         $missing = [];
-        foreach ($this->checklist($qualificationId) as $it) {
-            if (!(int)$it['is_required'] || ($it['item_code'] ?? '') === 'rp_approval') {
+        foreach ($items as $it) {
+            if (!(int)$it['is_required']) {
                 continue;
             }
-            $status = (string)($it['status'] ?? '');
-            // N/A with saved rationale is complete without a document — never a submit blocker.
-            if ($status === 'na') {
-                $naReason = trim((string)($it['na_reason'] ?? ''));
-                if ($naReason === '' && $this->hasChecklistNaReason()) {
-                    $missing[] = [
-                        'item_id' => (int)$it['id'],
-                        'title' => (string)$it['title'],
-                        'missing' => 'na_rationale',
-                        'is_required' => true,
-                    ];
-                }
+            if (!$includeRpApproval && ($it['item_code'] ?? '') === 'rp_approval') {
                 continue;
             }
-            $okStatus = $status === 'verified';
+            if (($it['item_code'] ?? '') === 'rp_approval' && !$includeRpApproval) {
+                continue;
+            }
+            $code = $it['item_code'] ?? '';
+            if ($code === 'rp_approval') {
+                continue; // RP step itself
+            }
+            $okStatus = in_array($it['status'], ['verified', 'na'], true);
             $docs = (int)($it['doc_count'] ?? 0);
             if (!$okStatus) {
-                $missing[] = [
-                    'item_id' => (int)$it['id'],
-                    'title' => (string)$it['title'],
-                    'missing' => 'status',
-                    'is_required' => true,
-                ];
-            } elseif ($docs < 1) {
-                $missing[] = [
-                    'item_id' => (int)$it['id'],
-                    'title' => (string)$it['title'],
-                    'missing' => 'document',
-                    'is_required' => true,
-                ];
+                $missing[] = $it['title'] . ' (status)';
+            } elseif ($docs < 1 && $it['status'] !== 'na') {
+                $missing[] = $it['title'] . ' (document)';
             }
         }
         return $missing;
@@ -1425,63 +993,22 @@ class Qualification extends Model
     public function kpis(): array
     {
         $voidSql = $this->hasSoftLifecycleColumns() ? " AND COALESCE(status,'active') <> 'void'" : '';
-        $scope = \App\Helpers\Auth::siteScopeSql('site_id');
-        $scopeSql = ' AND ' . $scope['sql'];
-        $scopeParams = $scope['params'];
-
-        $count = function (string $extra) use ($voidSql, $scopeSql, $scopeParams): int {
-            try {
-                $stmt = $this->db->prepare(
-                    "SELECT COUNT(*) FROM qualifications WHERE 1=1{$voidSql}{$scopeSql} AND ({$extra})"
-                );
-                $stmt->execute($scopeParams);
-                return (int)$stmt->fetchColumn();
-            } catch (\Throwable $e) {
-                return 0;
-            }
-        };
-
         $k = [
-            'pending' => $count("approval_decision='pending'"),
-            'due' => $count("review_due_date<=DATE_ADD(CURDATE(),INTERVAL 60 DAY) AND approval_decision IN ('approved','conditional')"),
-            'critical' => $count("risk_rating='critical'"),
-            'pending_rp' => $count("dossier_status='pending_rp'"),
-            'licence_due' => $count("next_licence_review_date<=DATE_ADD(CURDATE(),INTERVAL 14 DAY) AND approval_decision IN ('approved','conditional')"),
-            'working' => 0,
-            'returned' => 0,
+            'pending' => (int)$this->db->query("SELECT COUNT(*) FROM qualifications WHERE approval_decision='pending'{$voidSql}")->fetchColumn(),
+            'due' => (int)$this->db->query("SELECT COUNT(*) FROM qualifications WHERE review_due_date<=DATE_ADD(CURDATE(),INTERVAL 60 DAY) AND approval_decision IN ('approved','conditional'){$voidSql}")->fetchColumn(),
+            'critical' => (int)$this->db->query("SELECT COUNT(*) FROM qualifications WHERE risk_rating='critical'{$voidSql}")->fetchColumn(),
         ];
-
-        if ($this->hasReturnColumns()) {
-            $k['returned'] = $count(
-                "dossier_status IN ('draft','in_progress','under_review')
-                 AND returned_at IS NOT NULL
-                 AND (submitted_at IS NULL OR returned_at > submitted_at)"
-            );
-            $k['working'] = $count(
-                "dossier_status IN ('draft','in_progress','under_review')
-                 AND NOT (returned_at IS NOT NULL AND (submitted_at IS NULL OR returned_at > submitted_at))"
-            );
-        } else {
-            $k['working'] = $count("dossier_status IN ('draft','in_progress','under_review')");
+        try {
+            $k['pending_rp'] = (int)$this->db->query("SELECT COUNT(*) FROM qualifications WHERE dossier_status='pending_rp'{$voidSql}")->fetchColumn();
+            $k['licence_due'] = (int)$this->db->query("SELECT COUNT(*) FROM qualifications WHERE next_licence_review_date<=DATE_ADD(CURDATE(),INTERVAL 14 DAY) AND approval_decision IN ('approved','conditional'){$voidSql}")->fetchColumn();
+        } catch (\Throwable $e) {
+            $k['pending_rp'] = 0;
+            $k['licence_due'] = 0;
         }
-
         return $k;
     }
 
-    /** Decision label for list/view — never show raw approval_decision on Draft/Working. */
-    public static function decisionDisplayForRow(array $row): string
-    {
-        $dossier = (string)($row['dossier_status'] ?? 'draft');
-        if (in_array($dossier, ['draft', 'in_progress', 'under_review'], true)) {
-            return 'Not submitted';
-        }
-        if ($dossier === 'pending_rp') {
-            return 'Awaiting RP approval';
-        }
-        $decision = (string)($row['approval_decision'] ?? '');
-        return self::DECISIONS[$decision] ?? ($decision !== '' ? $decision : '—');
-    }
-
+    /** Latest approved/conditional dossier for a customer. */
     public function approvedForCustomer(int $customerId): ?array
     {
         $voidSql = $this->hasSoftLifecycleColumns() ? " AND COALESCE(status,'active') <> 'void'" : '';
@@ -1673,27 +1200,10 @@ class Qualification extends Model
         throw new \RuntimeException('Hard delete disabled for qualification dossiers. Use SoftLifecycle::void() with a mandatory reason.');
     }
 
-    public function isDossierEditable(int $qualificationId): bool
-    {
-        $row = $this->find($qualificationId);
-        if (!$row || ($row['status'] ?? 'active') === 'void') {
-            return false;
-        }
-        return in_array((string)($row['dossier_status'] ?? 'draft'), ['draft', 'in_progress', 'under_review'], true);
-    }
-
     private function assertDossierEditable(int $qualificationId): void
     {
-        $row = $this->find($qualificationId);
-        if (!$row || ($row['status'] ?? 'active') === 'void') {
-            throw new \RuntimeException('Cannot modify a voided or missing qualification dossier.');
-        }
-        $status = (string)($row['dossier_status'] ?? 'draft');
-        if ($status === 'pending_rp') {
-            throw new \RuntimeException('This dossier is awaiting RP approval and is locked for staff changes.');
-        }
-        if (in_array($status, ['approved', 'conditional', 'rejected', 'suspended'], true)) {
-            throw new \RuntimeException('This dossier has a terminal RP decision and cannot be changed.');
+        if ($this->isVoid($qualificationId)) {
+            throw new \RuntimeException('Cannot modify a voided qualification dossier.');
         }
     }
 

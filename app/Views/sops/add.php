@@ -49,15 +49,7 @@
         <div class="col-md-3"><label class="form-label">Applicable Site (label)</label><select class="form-select" name="applicable_site"><option value="Both" <?= $d['applicable_site']==='Both'?'selected':'' ?>>Both</option><option value="All" <?= $d['applicable_site']==='All'?'selected':'' ?>>All</option><?php foreach (($sites ?? []) as $s): ?><option value="<?= e($s['site_name']) ?>" <?= ($d['applicable_site']??'')===$s['site_name']?'selected':'' ?>><?= e($s['site_name']) ?></option><?php endforeach; ?></select></div>
         <div class="col-md-3"><label class="form-label">Applicable Roles</label><input type="text" class="form-control" name="applicable_roles" value="<?= e($d['applicable_roles']) ?>" placeholder="warehouse,qa,rp,driver"></div>
         <div class="col-md-3"><label class="form-label">Superseded By (SOP ID)</label><select class="form-select" name="superseded_by_id"><option value="">— None —</option><?php foreach ($allSops as $s): ?><option value="<?= $s['id'] ?>" <?= $d['superseded_by_id']==$s['id']?'selected':'' ?>><?= e($s['sop_number']) ?> v<?= e($s['version']) ?> — <?= e($s['title']) ?></option><?php endforeach; ?></select></div>
-        <div class="col-md-3"><label class="form-label">SOP File (PDF/DOC)</label><?php
-              $saName = 'sop_file';
-              $saId = 'sop_add_file';
-              $saAccept = '.pdf,.doc,.docx';
-              $saRequired = false;
-              $saAriaLabel = 'SOP file PDF or DOC';
-              $saFormText = 'PDF/DOC 20MB max';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?></div>
+        <div class="col-md-3"><label class="form-label">SOP File (PDF/DOC)</label><input type="file" class="form-control" name="sop_file" accept=".pdf,.doc,.docx"><div class="form-text" style="font-size:0.70rem;">PDF/DOC 20MB max</div></div>
         <div class="col-12"><label class="form-label">Change History</label><textarea class="form-control" name="change_history" rows="3" placeholder="v2.1 - Added Fridge 3... v2.0 - Initial..."><?= e($d['change_history']) ?></textarea></div>
     </div>
 </div>

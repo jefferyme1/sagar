@@ -20,7 +20,7 @@ class PermissionSeeder
         'purchase_requests', 'goods_receivings', 'sales_orders', 'dispatches',
         'transport_providers', 'returns',
         'deviations', 'capas', 'change_controls', 'sops', 'document_controls',
-        'evidence_attachments', 'historic_documents', 'trade_packs', 'workflow_tasks', 'forms_templates', 'risk_assessments',
+        'evidence_attachments', 'historic_documents', 'workflow_tasks', 'forms_templates', 'risk_assessments',
         'complaints', 'recalls', 'recall_finder', 'falsified_medicines',
         'defective_stock', 'audits', 'gdp_gap_analysis', 'mhra_inspections',
         'training_matrix', 'sop_signoffs', 'training_records', 'external_certificates',
@@ -37,7 +37,7 @@ class PermissionSeeder
         'deviations', 'capas', 'complaints', 'recalls', 'workflow_tasks',
         'customer_invoices', 'supplier_invoices', 'reports', 'notifications',
         'temperature_mappings', 'temperature_reviews', 'temperature_excursions', 'premises_equipment',
-        'qualifications', 'technical_agreements', 'training_records', 'historic_documents', 'trade_packs',
+        'qualifications', 'technical_agreements', 'training_records', 'historic_documents',
     ];
 
     private static array $staffModules = [

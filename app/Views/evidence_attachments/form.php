@@ -20,14 +20,7 @@ $allowedStatuses = $allowedStatuses ?? array_keys(EvidenceAttachment::CREATE_STA
     <div class="form-text">Illegal jumps blocked — use Advance on the view. Void via SoftLifecycle.</div>
   </div>
   <?php if (empty($id)): ?>
-  <div class="col-md-4"><label>File</label><?php
-    $saName = 'attachment_file';
-    $saId = 'evidence_attachment_file';
-    $saAccept = '.pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx';
-    $saRequired = false;
-    $saAriaLabel = 'Evidence attachment file';
-    require __DIR__ . '/../partials/smart_attachment.php';
-  ?></div>
+  <div class="col-md-4"><label>File</label><input type="file" name="attachment_file" class="form-control"></div>
   <?php else: ?>
   <div class="col-md-4"><label>Stored File</label><input class="form-control" value="<?= e($d['file_path']) ?>" readonly></div>
   <?php endif; ?>

@@ -79,35 +79,14 @@
         <div class="col-md-2">
             <label class="form-label">Evidence File</label>
             <?php if (!empty($disp['collection_evidence_file'])): ?><div class="mb-1"><a href="<?= \App\Core\Url::base() ?>/<?= e($disp['collection_evidence_file']) ?>" target="_blank" class="text-decoration-none"><i class="bi bi-paperclip"></i>Current file</a></div><?php endif; ?>
-            <?php
-              $saName = 'collection_evidence_file';
-              $saId = 'dispatch_edit_collection_evidence_file';
-              $saAccept = '.pdf,.jpg,.jpeg,.png,.doc,.docx';
-              $saRequired = false;
-              $saAriaLabel = 'Collection evidence file';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?>
+            <input type="file" class="form-control" name="collection_evidence_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
         </div>
         <div class="col-md-2"><label class="form-label">Handover Temp.</label><div class="input-group"><input type="number" step="0.01" class="form-control" name="handover_temperature" value="<?= e($d['handover_temperature']??'') ?>"><select class="form-select" name="temperature_unit"><option value="C" <?= ($d['temperature_unit']??'C')==='C'?'selected':'' ?>>°C</option><option value="F" <?= ($d['temperature_unit']??'C')==='F'?'selected':'' ?>>°F</option></select></div></div>
         <div class="col-md-2"><label class="form-label">Seal Condition</label><input class="form-control" name="seal_condition" value="<?= e($d['seal_condition']??'') ?>"></div>
         <div class="col-md-2"><label class="form-label">Signed By</label><input class="form-control" name="signed_by_name" value="<?= e($d['signed_by_name']??'') ?>"></div>
         <div class="col-md-2"><label class="form-label">Signed At</label><input type="datetime-local" class="form-control" name="signed_at" value="<?= e(!empty($d['signed_at'])?date('Y-m-d\TH:i',strtotime($d['signed_at'])):'') ?>"></div>
-        <div class="col-md-3"><label class="form-label">Signed Consignment</label><?php if(!empty($disp['signed_consignment_file'])): ?><div><a target="_blank" href="<?= \App\Core\Url::base() ?>/<?= e($disp['signed_consignment_file']) ?>">Current signed proof</a></div><?php endif; ?><?php
-              $saName = 'signed_consignment_file';
-              $saId = 'dispatch_edit_signed_consignment_file';
-              $saAccept = '.pdf,.jpg,.jpeg,.png';
-              $saRequired = false;
-              $saAriaLabel = 'Signed consignment file';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?></div>
-        <div class="col-md-3"><label class="form-label">Temperature Evidence</label><?php if(!empty($disp['temperature_evidence_file'])): ?><div><a target="_blank" href="<?= \App\Core\Url::base() ?>/<?= e($disp['temperature_evidence_file']) ?>">Current temperature proof</a></div><?php endif; ?><?php
-              $saName = 'temperature_evidence_file';
-              $saId = 'dispatch_edit_temperature_evidence_file';
-              $saAccept = '.pdf,.jpg,.jpeg,.png,.xls,.xlsx';
-              $saRequired = false;
-              $saAriaLabel = 'Temperature evidence file';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?></div>
+        <div class="col-md-3"><label class="form-label">Signed Consignment</label><?php if(!empty($disp['signed_consignment_file'])): ?><div><a target="_blank" href="<?= \App\Core\Url::base() ?>/<?= e($disp['signed_consignment_file']) ?>">Current signed proof</a></div><?php endif; ?><input type="file" class="form-control" name="signed_consignment_file" accept=".pdf,.jpg,.jpeg,.png"></div>
+        <div class="col-md-3"><label class="form-label">Temperature Evidence</label><?php if(!empty($disp['temperature_evidence_file'])): ?><div><a target="_blank" href="<?= \App\Core\Url::base() ?>/<?= e($disp['temperature_evidence_file']) ?>">Current temperature proof</a></div><?php endif; ?><input type="file" class="form-control" name="temperature_evidence_file" accept=".pdf,.jpg,.jpeg,.png,.xls,.xlsx"></div>
     </div>
 </div>
 

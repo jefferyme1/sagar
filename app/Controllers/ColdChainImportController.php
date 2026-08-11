@@ -16,7 +16,7 @@ class ColdChainImportController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('cold_chain_imports', 'delete');
+            $this->requireAccess('cold_chain_imports', 'void');
             $voidId = (int)$_POST['void_id'];
             $reason = trim((string)($_POST['void_reason'] ?? ''));
             $row = $m->find($voidId);

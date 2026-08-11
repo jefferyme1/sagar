@@ -88,7 +88,7 @@
                 <td style="font-size:0.78rem;"><?= $log['deviation_notes']?e(mb_substr($log['deviation_notes'],0,60)):'—' ?></td>
                 <td>
                     <div class="d-flex gap-1">
-                        <?php if (hasAccess('temperature_logs','edit') && ($log['status'] ?? 'active') !== 'void'): ?><a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/temperature-log/<?= $log['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a><?php endif; ?>
+                        <?php if (hasAccess('temperature_logs','edit') && ($log['status'] ?? 'active') !== 'void'): ?><a href="<?= \App\Core\Url::base() ?>/temperature-log/<?= $log['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a><?php endif; ?>
                         <?php if (($log['status'] ?? 'active') !== 'void'): ?>
                         <?php
                         $moduleSlug = 'temperature_logs';

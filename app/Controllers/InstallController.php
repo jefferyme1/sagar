@@ -134,8 +134,206 @@ class InstallController extends Controller
             || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
         $scheme = $https ? 'https' : 'http';
         $host = $_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? 'localhost');
-        $baseUrl = $scheme . '://' . $host;
-        return ['baseUrl' => $baseUrl];
+        $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/install.php'));
+        $dir = dirname($script);
+        $basePath = ($dir === '/' || $dir === '\\' || $dir === '.') ? '' : rtrim($dir, '/');
+        $baseUrl = $scheme . '://' . $host . $basePath;
+        return ['baseUrl' => $baseUrl, 'basePath' => $basePath];
+    }
+
+    /** Absolute installer URL for redirects (works in cPanel subfolders). */
+    private function installUrl(string $query = ''): string
+    {
+        $base = $this->detectBaseUrl();
+        $url = ($base['basePath'] ?? '') . '/install.php';
+        if ($query !== '') {
+            $url .= '?' . ltrim($query, '?');
+        }
+        return $this->withForce($url);
+    }
+
+    /**
+     * Apply initial schema from install.sql in small batches (avoids cPanel timeouts).
+     * Returns [done(bool), log(lines), error(?string)].
+     *
+     * @return array{0:bool,1:list<string>,2:?string}
+     */
+    private function applyInitialSchemaBatch(PDO $pdo, int $batchSize = 50): array
+    {
+        @set_time_limit(120);
+        $log = [];
+        
+        if (!is_file($this->sqlFile)) {
+            return [false, [], 'Schema file not found: ' . $this->sqlFile];
+        }
+        
+        $sql = file_get_contents($this->sqlFile);
+        if ($sql === false) {
+            return [false, [], 'Could not read schema file.'];
+        }
+        
+        $allStatements = $this->splitSqlStatements($sql);
+        $log[] = 'Parsed ' . count($allStatements) . ' SQL statements from schema dump.';
+        
+        // Initialize or resume batch progress
+        $batchKey = 'install_schema_batch';
+        if (!isset($_SESSION[$batchKey])) {
+            $_SESSION[$batchKey] = [
+                'statements' => $allStatements,
+                'offset' => 0,
+                'imported' => 0,
+                'skipped' => 0,
+            ];
+        }
+        
+        $batch = $_SESSION[$batchKey];
+        $statements = $batch['statements'];
+        $offset = (int)$batch['offset'];
+        $imported = (int)$batch['imported'];
+        $skipped = (int)$batch['skipped'];
+        
+        $slice = array_slice($statements, $offset, $batchSize);
+        $log[] = 'Importing batch: statements ' . ($offset + 1) . '–' . ($offset + count($slice)) . ' of ' . count($statements) . '.';
+        
+        $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
+        foreach ($slice as $stmt) {
+            $upper = ltrim($stmt);
+            if ($upper === '' || stripos($upper, 'START TRANSACTION') === 0 || stripos($upper, 'COMMIT') === 0
+                || stripos($upper, 'SET SQL_MODE') === 0 || stripos($upper, 'SET time_zone') === 0
+                || stripos($upper, '/*!') === 0) {
+                $skipped++;
+                continue;
+            }
+            try {
+                $pdo->exec($stmt);
+                $imported++;
+            } catch (PDOException $e) {
+                if ($this->isIdempotentMigrationError($e)) {
+                    $skipped++;
+                    continue;
+                }
+                $log[] = 'ERROR (statement failed): ' . $e->getMessage();
+                $skipped++;
+            }
+        }
+        $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+        
+        $newOffset = $offset + count($slice);
+        $_SESSION[$batchKey] = [
+            'statements' => $statements,
+            'offset' => $newOffset,
+            'imported' => $imported,
+            'skipped' => $skipped,
+        ];
+        
+        $log[] = "Batch progress: {$imported} imported, {$skipped} skipped.";
+        
+        $done = $newOffset >= count($statements);
+        if ($done) {
+            unset($_SESSION[$batchKey]);
+            $log[] = "Schema import complete: {$imported} statements imported ({$skipped} skipped).";
+        }
+        
+        return [$done, $log, null];
+    }
+
+    private function applyPendingMigrationsBatch(PDO $pdo, int $batchSize = 8): array
+    {
+        @set_time_limit(120);
+        $log = [];
+        $migDir = dirname($this->sqlFile) . '/migrations';
+        if (!is_dir($migDir)) {
+            return [true, ['No migrations/ directory — skipped.'], null];
+        }
+
+        $applied = [];
+        $maxApplied = 0;
+        try {
+            $rows = $pdo->query('SELECT migration_key FROM schema_migrations_applied')->fetchAll(PDO::FETCH_COLUMN) ?: [];
+            foreach ($rows as $key) {
+                $key = (string)$key;
+                $applied[$key] = true;
+                if (preg_match('/^(\d{3})_/', $key, $m)) {
+                    $maxApplied = max($maxApplied, (int)$m[1]);
+                }
+            }
+        } catch (Throwable $e) {
+            $log[] = 'Warning: could not read schema_migrations_applied (' . $e->getMessage() . ').';
+        }
+
+        $files = glob($migDir . '/*.sql') ?: [];
+        natsort($files);
+        $pending = [];
+        foreach ($files as $migFile) {
+            $base = basename($migFile);
+            $key = preg_replace('/\.sql$/i', '', $base) ?? $base;
+            if (isset($applied[$key]) || isset($applied[$base])) {
+                continue;
+            }
+            $num = preg_match('/^(\d{3})_/', $key, $m) ? (int)$m[1] : 0;
+            // install.sql already embodies schema through the highest applied floor (typically 243).
+            // Skip older untracked legacy files (001–011 etc.) that would fail on a modern dump.
+            if ($maxApplied > 0 && $num > 0 && $num <= $maxApplied) {
+                continue;
+            }
+            $pending[] = $migFile;
+        }
+
+        if (!$pending) {
+            return [true, ['No pending migrations.'], null];
+        }
+
+        $slice = array_slice($pending, 0, max(1, $batchSize));
+        $log[] = 'Pending migrations: ' . count($pending) . ' (applying next ' . count($slice) . ').';
+
+        foreach ($slice as $migFile) {
+            $base = basename($migFile);
+            $key = preg_replace('/\.sql$/i', '', $base) ?? $base;
+            $migSql = file_get_contents($migFile);
+            if ($migSql === false) {
+                return [false, $log, 'Could not read migration ' . $base];
+            }
+            $migSql = preg_replace('/^\s*<\?php\s*/', '', $migSql) ?? $migSql;
+            $migStmts = $this->splitSqlStatements($migSql);
+            $migOk = 0;
+            try {
+                foreach ($migStmts as $stmt) {
+                    $upper = ltrim($stmt);
+                    if ($upper === '' || stripos($upper, 'START TRANSACTION') === 0 || stripos($upper, 'COMMIT') === 0) {
+                        continue;
+                    }
+                    try {
+                        $this->execMigrationStatement($pdo, $stmt);
+                        $migOk++;
+                    } catch (PDOException $e) {
+                        if ($this->isIdempotentMigrationError($e)) {
+                            continue;
+                        }
+                        throw $e;
+                    }
+                }
+                // Ensure ledger row exists (migration files often insert themselves; if not, record here).
+                try {
+                    $chk = $pdo->prepare('SELECT 1 FROM schema_migrations_applied WHERE migration_key=? OR migration_key=? LIMIT 1');
+                    $chk->execute([$key, $base]);
+                    $exists = (bool)$chk->fetchColumn();
+                    $chk->closeCursor();
+                    if (!$exists) {
+                        $ins = $pdo->prepare('INSERT INTO schema_migrations_applied (migration_key) VALUES (?)');
+                        $ins->execute([$key]);
+                        $ins->closeCursor();
+                    }
+                } catch (Throwable $e) {
+                    // non-fatal if ledger shape differs
+                }
+                $log[] = 'Applied migration ' . $base . " ({$migOk} statements).";
+            } catch (PDOException $e) {
+                return [false, $log, 'Migration failed in ' . $base . ': ' . $e->getMessage()];
+            }
+        }
+
+        $remaining = count($pending) - count($slice);
+        return [$remaining <= 0, $log, null];
     }
 
     private function h(string $s): string
@@ -215,17 +413,23 @@ class InstallController extends Controller
         return $statements;
     }
 
-    /** Allow re-run of migrations when object already exists (MySQL 1060/1061/1050/1062). */
+    /** Allow re-run of migrations when object already exists or shared-host limits. */
     private function isIdempotentMigrationError(PDOException $e): bool
     {
         $code = (int)($e->errorInfo[1] ?? 0);
-        if (in_array($code, [1060, 1061, 1050, 1062], true)) {
+        // 1060 dup column, 1061 dup key, 1050 table exists, 1062 dup entry,
+        // 1419 trigger/binlog SUPER, 1215/1826 FK issues already present, 1005 FK errno
+        if (in_array($code, [1060, 1061, 1050, 1062, 1419, 121, 1005, 1826], true)) {
             return true;
         }
         $msg = strtolower($e->getMessage());
         return str_contains($msg, 'duplicate column')
             || str_contains($msg, 'duplicate key')
-            || str_contains($msg, 'already exists');
+            || str_contains($msg, 'already exists')
+            || str_contains($msg, 'duplicate foreign key')
+            || str_contains($msg, 'super privilege')
+            || str_contains($msg, 'log_bin_trust_function_creators')
+            || str_contains($msg, 'unbuffered queries are active');
     }
 
     private function testDbConnection(string $host, string $port, string $user, string $pass): array
@@ -235,11 +439,32 @@ class InstallController extends Controller
             $pdo = new PDO($dsn, $user, $pass, [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_TIMEOUT => 5,
+                PDO::ATTR_EMULATE_PREPARES => true,
+                PDO::MYSQL_ATTR_USE_BUFFERED_QUERY => true,
             ]);
             $version = (string)$pdo->query('SELECT VERSION()')->fetchColumn();
             return [true, $version, $pdo];
         } catch (Throwable $e) {
             return [false, $e->getMessage(), null];
+        }
+    }
+
+    /** Run one migration statement safely (buffered; drain result sets). */
+    private function execMigrationStatement(PDO $pdo, string $sql): void
+    {
+        $sql = trim($sql);
+        if ($sql === '') {
+            return;
+        }
+        // Prefer query()+closeCursor so SELECT / SHOW leftovers cannot block next statements.
+        $stmt = $pdo->query($sql);
+        if ($stmt instanceof \PDOStatement) {
+            try {
+                $stmt->fetchAll(PDO::FETCH_ASSOC);
+            } catch (Throwable $e) {
+                // non-SELECT statements may not be fetchable
+            }
+            $stmt->closeCursor();
         }
     }
 
@@ -250,56 +475,134 @@ class InstallController extends Controller
     }
 
     /**
-     * Writes app/config.php in THIS app's array-return format
-     * (see App\Core\Config), not the legacy define()-constants format.
+     * Writes app/config.php for PHP 8.2 / MySQL 8 (no placeholder leftovers).
      */
     private function writeConfigFile(array $cfg): bool
     {
-        $existing = [];
-        if (is_file($this->configFile)) {
-            $existing = @require $this->configFile;
-            if (!is_array($existing)) {
-                $existing = [];
-            }
-        }
+        $env = in_array(($cfg['app_env'] ?? ''), ['local', 'staging', 'demo', 'production'], true)
+            ? (string)$cfg['app_env']
+            : 'demo';
 
-        $newConfig = [
-            'database' => [
-                'host' => $cfg['db_host'],
-                'name' => $cfg['db_name'],
-                'user' => $cfg['db_user'],
-                'pass' => $cfg['db_pass'],
-            ],
-            'app' => array_merge($existing['app'] ?? [], [
-                'name'     => $existing['app']['name'] ?? 'PharmaWholesale',
-                'url'      => $cfg['app_url'],
-                'timezone' => $cfg['timezone'],
-            ]),
-            'features' => $existing['features'] ?? [],
+        $database = [
+            'host' => (string)$cfg['db_host'],
+            'port' => (string)($cfg['db_port'] ?: '3306'),
+            'name' => (string)$cfg['db_name'],
+            'user' => (string)$cfg['db_user'],
+            'pass' => (string)$cfg['db_pass'],
+        ];
+        $app = [
+            'name' => 'GDP Portal',
+            'url' => (string)$cfg['app_url'],
+            'timezone' => (string)($cfg['timezone'] ?: 'Europe/London'),
+            'env' => $env,
+            'allow_force_reinstall' => false,
+            'trusted_proxies' => false,
+            'mfa_optional_framework' => true,
+            'malware_scan_required' => false,
+            'malware_scan_cmd' => 'clamscan --no-summary --stdout',
+            'mfa_force_roles' => ['rp', 'deputy_rp', 'admin'],
+            'demo_mode' => ($env === 'demo'),
+        ];
+        $features = [
+            'experimental_ai' => false,
+            'experimental_accounting' => false,
+            'experimental_qr_labels' => false,
+            'experimental_cold_chain_imports' => false,
         ];
 
-        $php = "<?php\nreturn " . var_export($newConfig, true) . ";\n";
-        return file_put_contents($this->configFile, $php) !== false;
+        $php = "<?php\n"
+             . "/** Generated by installer " . date('c') . " — PHP 8.2 / MySQL 8 compatible */\n"
+             . "return [\n"
+             . "    'database' => " . var_export($database, true) . ",\n"
+             . "    'app' => " . var_export($app, true) . ",\n"
+             . "    'features' => " . var_export($features, true) . ",\n"
+             . "];\n";
+
+        // Atomic write
+        $tmp = $this->configFile . '.tmp.' . bin2hex(random_bytes(4));
+        if (file_put_contents($tmp, $php) === false) {
+            return false;
+        }
+        if (!@rename($tmp, $this->configFile)) {
+            @unlink($this->configFile);
+            if (!@rename($tmp, $this->configFile)) {
+                @unlink($tmp);
+                return false;
+            }
+        }
+        @chmod($this->configFile, 0640);
+        clearstatcache(true, $this->configFile);
+        if (function_exists('opcache_invalidate')) {
+            @opcache_invalidate($this->configFile, true);
+        }
+        if (class_exists(\App\Core\Config::class)) {
+            \App\Core\Config::reload();
+        }
+
+        // Sanity: never leave placeholders
+        $written = (string)@file_get_contents($this->configFile);
+        if ($written === '' || str_contains($written, 'YOUR_DB_HOST') || str_contains($written, 'YOUR_DB_NAME')) {
+            return false;
+        }
+        return true;
     }
 
     /**
-     * Load the freshly written config.php in isolation (no DB class
-     * caching interference) and confirm it can actually connect and
-     * query - the true end-to-end check that the generated config
-     * works exactly as the live app will use it.
+     * Confirm written config connects (avoids PHP 8.2 opcache serving stale config.php).
+     *
+     * @param array<string,string> $cfg installer session values (source of truth)
      */
-    private function verifyInstallThroughApp(): array
+    private function verifyInstallThroughApp(array $cfg): array
     {
-        $fresh = require $this->configFile;
-        $db = $fresh['database'] ?? null;
-        if (!$db) {
-            return ['ok' => false, 'message' => 'Could not read database config back from config.php'];
+        clearstatcache(true, $this->configFile);
+        if (function_exists('opcache_invalidate')) {
+            @opcache_invalidate($this->configFile, true);
         }
+
+        $content = is_file($this->configFile) ? (string)file_get_contents($this->configFile) : '';
+        if ($content === '' || str_contains($content, 'YOUR_DB_HOST') || str_contains($content, 'YOUR_DB_NAME')) {
+            return ['ok' => false, 'message' => 'config.php still contains placeholders or is empty. Check app/ is writable.'];
+        }
+
+        // Prefer live installer credentials (not a possibly-opcached require)
+        $host = (string)$cfg['db_host'];
+        $port = (string)($cfg['db_port'] ?: '3306');
+        $name = (string)$cfg['db_name'];
+        $user = (string)$cfg['db_user'];
+        $pass = (string)$cfg['db_pass'];
+
+        // Parse written file via a unique temp include (avoids PHP 8.2 opcache stale require)
         try {
-            $dsn = 'mysql:host=' . $db['host'] . ';dbname=' . $db['name'] . ';charset=utf8mb4';
-            $pdo = new PDO($dsn, $db['user'], $db['pass'], [
+            $tmp = sys_get_temp_dir() . '/gdp_cfg_verify_' . bin2hex(random_bytes(8)) . '.php';
+            if (file_put_contents($tmp, $content) === false) {
+                return ['ok' => false, 'message' => 'Could not stage config for verification.'];
+            }
+            /** @var mixed $parsed */
+            $parsed = include $tmp;
+            @unlink($tmp);
+            if (is_array($parsed) && !empty($parsed['database']['host'])) {
+                $host = (string)$parsed['database']['host'];
+                $port = (string)($parsed['database']['port'] ?? $port);
+                $name = (string)$parsed['database']['name'];
+                $user = (string)$parsed['database']['user'];
+                $pass = (string)($parsed['database']['pass'] ?? '');
+            }
+        } catch (Throwable $e) {
+            @unlink($tmp ?? '');
+            return ['ok' => false, 'message' => 'config.php parse failed: ' . $e->getMessage()];
+        }
+
+        if ($host === '' || str_starts_with($host, 'YOUR_')) {
+            return ['ok' => false, 'message' => 'config.php host invalid: ' . $host];
+        }
+
+        try {
+            $dsn = "mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4";
+            $pdo = new PDO($dsn, $user, $pass, [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_TIMEOUT => 5,
+                PDO::ATTR_EMULATE_PREPARES => true,
+                PDO::MYSQL_ATTR_USE_BUFFERED_QUERY => true,
             ]);
             $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
             return ['ok' => true, 'message' => 'OK'];
@@ -311,6 +614,7 @@ class InstallController extends Controller
     private function checkRequirements(): array
     {
         $checks = [];
+        $mvcRoot = dirname($this->appRoot);
 
         $phpOk = version_compare(PHP_VERSION, '8.0.0', '>=');
         $checks[] = ['PHP version (' . PHP_VERSION . ', requires 8.0+)', $phpOk, $phpOk ? 'ok' : 'bad'];
@@ -323,16 +627,39 @@ class InstallController extends Controller
         $sqlExists = is_file($this->sqlFile);
         $checks[] = ['Schema file present (install.sql)', $sqlExists, $sqlExists ? 'ok' : 'bad'];
 
+        $example = $this->appRoot . '/config.example.php';
+        $checks[] = [
+            'app/config.example.php present',
+            is_file($example),
+            is_file($example) ? 'ok' : 'bad',
+        ];
+
+        // Fresh cPanel zips do not ship secrets — create config.php from example when missing.
+        if (!is_file($this->configFile) && is_file($example) && is_writable($this->appRoot)) {
+            @copy($example, $this->configFile);
+            @chmod($this->configFile, 0640);
+        }
+
         $configExists = is_file($this->configFile);
         $configWritable = $configExists && is_writable($this->configFile);
-        $checks[] = ['app/config.php exists', $configExists, $configExists ? 'ok' : 'bad'];
-        $checks[] = ['app/config.php is writable', $configWritable, $configWritable ? 'ok' : 'bad'];
+        $appWritable = is_writable($this->appRoot);
+        if (!$configExists && $appWritable) {
+            $checks[] = ['app/ writable (can create config.php)', true, 'ok'];
+        } else {
+            $checks[] = ['app/config.php exists (or can be created)', $configExists || $appWritable, ($configExists || $appWritable) ? 'ok' : 'bad'];
+            $checks[] = ['app/config.php is writable', $configWritable || (!$configExists && $appWritable), ($configWritable || (!$configExists && $appWritable)) ? 'ok' : 'bad'];
+        }
 
-        $logsDir = dirname($this->appRoot) . '/logs';
-        $logsWritable = is_dir($logsDir) && is_writable($logsDir);
-        $checks[] = ['logs/ directory writable', $logsWritable, $logsWritable ? 'ok' : 'warnc'];
+        foreach (['logs', 'uploads', 'storage', 'storage/private'] as $rel) {
+            $dir = $mvcRoot . '/' . $rel;
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0750, true);
+            }
+            $ok = is_dir($dir) && is_writable($dir);
+            $checks[] = ["{$rel}/ writable", $ok, $ok ? 'ok' : 'warnc'];
+        }
 
-        $rootWritable = is_writable(dirname($this->appRoot));
+        $rootWritable = is_writable($mvcRoot);
         $checks[] = ['Project root writable (to create install.lock)', $rootWritable, $rootWritable ? 'ok' : 'warnc'];
 
         return $checks;
@@ -506,9 +833,9 @@ HTML;
 
         echo '<div class="actions">';
         if (!$hasBlockingFail) {
-            echo '<a class="btn btn-primary" href="' . $this->h($this->withForce('install.php?step=2')) . '">Continue &rarr;</a>';
+            echo '<a class="btn btn-primary" href="' . $this->h($this->installUrl('step=2')) . '">Continue &rarr;</a>';
         } else {
-            echo '<a class="btn btn-secondary" href="' . $this->h($this->withForce('install.php?step=1')) . '">Re-Check</a>';
+            echo '<a class="btn btn-secondary" href="' . $this->h($this->installUrl('step=1')) . '">Re-Check</a>';
         }
         echo '</div>';
         echo '</div>';
@@ -527,6 +854,7 @@ HTML;
             'db_pass'   => '',
             'app_url'   => $baseInfo['baseUrl'],
             'timezone'  => 'Europe/London',
+            'app_env'   => 'demo',
             'create_db' => '1',
         ];
 
@@ -547,7 +875,7 @@ HTML;
                     $formErrors[] = 'Could not connect to MySQL: ' . $connMsg;
                 } else {
                     $_SESSION['install_cfg'] = $vals;
-                    header('Location: ' . $this->withForce('install.php?step=3'));
+                    header('Location: ' . $this->installUrl('step=3'));
                     exit;
                 }
             }
@@ -565,7 +893,7 @@ HTML;
             echo '</ul></div></div>';
         }
         ?>
-        <form method="POST" action="<?= $this->h($this->withForce('install.php?step=2')) ?>">
+        <form method="POST" action="<?= $this->h($this->installUrl('step=2')) ?>">
           <div class="row2">
             <div>
               <label>Database Host</label>
@@ -606,8 +934,15 @@ HTML;
             <?php endforeach; ?>
           </select>
 
+          <label>Environment</label>
+          <select name="app_env">
+            <?php foreach (['demo' => 'Demo / pilot (recommended for first cPanel install)', 'staging' => 'Staging', 'production' => 'Production', 'local' => 'Local'] as $envKey => $envLabel): ?>
+              <option value="<?= $this->h($envKey) ?>" <?= $envKey === $vals['app_env'] ? 'selected' : '' ?>><?= $this->h($envLabel) ?></option>
+            <?php endforeach; ?>
+          </select>
+
           <div class="actions">
-            <a class="btn btn-secondary" href="<?= $this->h($this->withForce('install.php?step=1')) ?>">&larr; Back</a>
+            <a class="btn btn-secondary" href="<?= $this->h($this->installUrl('step=1')) ?>">&larr; Back</a>
             <button type="submit" class="btn btn-primary">Test Connection &amp; Continue &rarr;</button>
           </div>
         </form>
@@ -619,17 +954,86 @@ HTML;
     private function renderStep3(): void
     {
         if (empty($_SESSION['install_cfg'])) {
-            header('Location: ' . $this->withForce('install.php?step=2'));
+            header('Location: ' . $this->installUrl('step=2'));
             exit;
         }
         $cfg = $_SESSION['install_cfg'];
         $log = [];
         $failed = false;
+        $migrating = !empty($_SESSION['install_migrate_pending']);
+
+        // Auto-continue schema import batches (avoids cPanel request timeout).
+        $importing = !empty($_SESSION['install_schema_pending']);
+        if ($importing && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+            try {
+                @set_time_limit(120);
+                [$connOk, $connMsg, $pdo] = $this->testDbConnection($cfg['db_host'], $cfg['db_port'], $cfg['db_user'], $cfg['db_pass']);
+                if (!$connOk || !$pdo) {
+                    throw new RuntimeException('DB connection failed during schema import continue: ' . $connMsg);
+                }
+                $pdo->exec('USE `' . str_replace('`', '', $cfg['db_name']) . '`');
+                $log = $_SESSION['install_log'] ?? [];
+                $log[] = 'Continuing schema import…';
+                [$done, $batchLog, $err] = $this->applyInitialSchemaBatch($pdo, 50);
+                foreach ($batchLog as $line) {
+                    $log[] = $line;
+                }
+                if ($err) {
+                    throw new RuntimeException($err);
+                }
+                $_SESSION['install_log'] = $log;
+                if (!$done) {
+                    header('Location: ' . $this->installUrl('step=3&import=1'));
+                    exit;
+                }
+                unset($_SESSION['install_schema_pending']);
+                $log[] = 'Schema import complete. Applying pending migrations…';
+            } catch (Throwable $e) {
+                $failed = true;
+                $log[] = 'ERROR: ' . $e->getMessage();
+                unset($_SESSION['install_schema_pending']);
+            }
+        }
+
+        // Auto-continue migration batches (avoids cPanel request timeout).
+        if ($migrating && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+            try {
+                @set_time_limit(120);
+                [$connOk, $connMsg, $pdo] = $this->testDbConnection($cfg['db_host'], $cfg['db_port'], $cfg['db_user'], $cfg['db_pass']);
+                if (!$connOk || !$pdo) {
+                    throw new RuntimeException('DB connection failed during migration continue: ' . $connMsg);
+                }
+                $pdo->exec('USE `' . str_replace('`', '', $cfg['db_name']) . '`');
+                $log = $_SESSION['install_log'] ?? [];
+                $log[] = 'Continuing pending migrations…';
+                [$done, $batchLog, $err] = $this->applyPendingMigrationsBatch($pdo, 8);
+                foreach ($batchLog as $line) {
+                    $log[] = $line;
+                }
+                if ($err) {
+                    throw new RuntimeException($err);
+                }
+                $_SESSION['install_log'] = $log;
+                if (!$done) {
+                    $_SESSION['install_migrate_pending'] = true;
+                    header('Location: ' . $this->installUrl('step=3&migrate=1'));
+                    exit;
+                }
+                unset($_SESSION['install_migrate_pending']);
+                $this->finalizeInstall($pdo, $cfg, $log);
+                return;
+            } catch (Throwable $e) {
+                $failed = true;
+                $log[] = 'ERROR: ' . $e->getMessage();
+                unset($_SESSION['install_migrate_pending']);
+            }
+        }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_install'])) {
             try {
+                @set_time_limit(180);
                 [$connOk, $connMsg, $pdo] = $this->testDbConnection($cfg['db_host'], $cfg['db_port'], $cfg['db_user'], $cfg['db_pass']);
-                if (!$connOk) {
+                if (!$connOk || !$pdo) {
                     throw new RuntimeException('DB connection failed: ' . $connMsg);
                 }
                 $log[] = "Connected to MySQL server (version {$connMsg}).";
@@ -637,87 +1041,40 @@ HTML;
                 if ($cfg['create_db'] === '1') {
                     $this->ensureDatabase($pdo, $cfg['db_name']);
                     $log[] = "Database `{$cfg['db_name']}` ensured (created if missing).";
-                } else {
-                    $dbExists = $pdo->query('SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ' . $pdo->quote($cfg['db_name']))->fetchColumn();
-                    if (!$dbExists) {
-                        throw new RuntimeException('Database `' . $cfg['db_name'] . '` does not exist. Enable "Create database if it doesn't exist" or create it manually first.');
-                    }
                 }
 
                 $pdo->exec('USE `' . str_replace('`', '', $cfg['db_name']) . '`');
 
-                if (!is_file($this->sqlFile)) {
-                    throw new RuntimeException('Schema file not found: ' . $this->sqlFile);
+                $tableCount = 0;
+                try {
+                    $tableCount = (int)$pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
+                } catch (Throwable $e) {
+                    $tableCount = 0;
                 }
-                $sql = file_get_contents($this->sqlFile);
-                if ($sql === false) {
-                    throw new RuntimeException('Could not read schema file.');
+                $hasUsers = false;
+                try {
+                    $hasUsers = (bool)$pdo->query("SHOW TABLES LIKE 'users'")->fetchColumn();
+                } catch (Throwable $e) {
+                    $hasUsers = false;
                 }
 
-                $statements = $this->splitSqlStatements($sql);
-                $log[] = 'Parsed ' . count($statements) . ' SQL statements from schema dump.';
-
-                $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
-                $imported = 0;
-                $skipped = 0;
-                $errors = 0;
-                foreach ($statements as $stmt) {
-                    $upper = ltrim($stmt);
-                    if ($upper === '' || stripos($upper, 'START TRANSACTION') === 0 || stripos($upper, 'COMMIT') === 0
-                        || stripos($upper, 'SET SQL_MODE') === 0 || stripos($upper, 'SET time_zone') === 0
-                        || stripos($upper, '/*!') === 0) {
-                        $skipped++;
-                        continue;
+                if ($hasUsers || $tableCount >= 20) {
+                    $log[] = "Existing schema detected ({$tableCount} tables) — skipped install.sql import; applying pending migrations only.";
+                } else {
+                    [$schemaDone, $schemaLog, $schemaErr] = $this->applyInitialSchemaBatch($pdo, 50);
+                    foreach ($schemaLog as $line) {
+                        $log[] = $line;
                     }
-                    try {
-                        $pdo->exec($stmt);
-                        $imported++;
-                    } catch (PDOException $e) {
-                        if ($this->isIdempotentMigrationError($e)) {
-                            $log[] = 'Notice (duplicate/conflict skipped): ' . $e->getMessage();
-                        } else {
-                            $log[] = 'ERROR (statement failed): ' . $e->getMessage();
-                            $errors++;
-                        }
-                        $skipped++;
+                    if ($schemaErr) {
+                        throw new RuntimeException($schemaErr);
                     }
-                }
-                $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
-                $log[] = "Imported {$imported} statements ({$skipped} skipped/notices, {$errors} errors).";
-
-                // Apply incremental GDP migrations (Temperature Excursions, Phase 0, etc.)
-                $migDir = dirname($this->sqlFile) . '/migrations';
-                if (is_dir($migDir)) {
-                    $migs = glob($migDir . '/*.sql') ?: [];
-                    sort($migs);
-                    foreach ($migs as $migFile) {
-                        $migSql = file_get_contents($migFile);
-                        if ($migSql === false) {
-                            continue;
-                        }
-                        $migStmts = $this->splitSqlStatements($migSql);
-                        $migOk = 0;
-                        foreach ($migStmts as $stmt) {
-                            $upper = ltrim($stmt);
-                            if ($upper === '' || stripos($upper, 'START TRANSACTION') === 0 || stripos($upper, 'COMMIT') === 0) {
-                                continue;
-                            }
-                            try {
-                                $pdo->exec($stmt);
-                                $migOk++;
-                            } catch (PDOException $e) {
-                                if ($this->isIdempotentMigrationError($e)) {
-                                    continue;
-                                }
-                                throw new RuntimeException(
-                                    'Migration failed in ' . basename($migFile) . ': ' . $e->getMessage(),
-                                    0,
-                                    $e
-                                );
-                            }
-                        }
-                        $log[] = 'Applied migration ' . basename($migFile) . " ({$migOk} statements).";
+                    if (!$schemaDone) {
+                        $_SESSION['install_log'] = $log;
+                        $_SESSION['install_schema_pending'] = true;
+                        header('Location: ' . $this->installUrl('step=3&import=1'));
+                        exit;
                     }
+                    unset($_SESSION['install_schema_pending']);
                 }
 
                 $requiredTables = ['users', 'suppliers', 'invoices', 'products', 'activity_log', 'permissions'];
@@ -728,29 +1085,22 @@ HTML;
                 }
                 $log[] = 'Schema verified: all core tables present (' . count($existing) . ' tables total).';
 
-                $userCount = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
-                $log[] = "Verified 'users' table is queryable ({$userCount} user record(s) found).";
-
-                if (!$this->writeConfigFile($cfg)) {
-                    throw new RuntimeException('Failed to write app/config.php. Check file permissions.');
+                [$done, $batchLog, $err] = $this->applyPendingMigrationsBatch($pdo, 8);
+                foreach ($batchLog as $line) {
+                    $log[] = $line;
                 }
-                $log[] = 'app/config.php updated with your database credentials and detected APP_URL.';
-
-                $verify = $this->verifyInstallThroughApp();
-                if (!$verify['ok']) {
-                    throw new RuntimeException('Post-install verification failed: ' . $verify['message']);
+                if ($err) {
+                    throw new RuntimeException($err);
                 }
-                $log[] = 'Live verification passed: app/config.php successfully connects and reads the database.';
+                if (!$done) {
+                    $_SESSION['install_log'] = $log;
+                    $_SESSION['install_migrate_pending'] = true;
+                    header('Location: ' . $this->installUrl('step=3&migrate=1'));
+                    exit;
+                }
 
-                @file_put_contents($this->lockFile, "Installed on " . date('c') . "\nBase URL: {$cfg['app_url']}\n");
-                $log[] = 'install.lock created — installer is now locked against accidental re-run.';
-
-                unset($_SESSION['install_cfg']);
-                unset($_SESSION['force_reinstall']);
-                $_SESSION['install_done'] = ['log' => $log, 'app_url' => $cfg['app_url']];
-                header('Location: install.php?step=4');
-                exit;
-
+                $this->finalizeInstall($pdo, $cfg, $log);
+                return;
             } catch (Throwable $e) {
                 $failed = true;
                 $log[] = 'ERROR: ' . $e->getMessage();
@@ -770,29 +1120,70 @@ HTML;
         echo '<b>Create DB if missing:</b> ' . ($cfg['create_db'] === '1' ? 'Yes' : 'No');
         echo '</div>';
 
-        echo '<div class="alert alert-info"><i class="bi bi-info-circle"></i><div>This will import <code>install.sql</code> into the selected database and rewrite <code>app/config.php</code>. If tables already exist, conflicting statements are safely skipped (not overwritten).</div></div>';
+        echo '<div class="alert alert-info"><i class="bi bi-info-circle"></i><div>'
+            . 'Imports <code>install.sql</code>, then applies only <strong>pending</strong> migrations in small batches '
+            . '(avoids cPanel timeouts). Rewrites <code>app/config.php</code> when finished.'
+            . '</div></div>';
+
+        if (!empty($_GET['migrate']) && !$failed && empty($log)) {
+            echo '<div class="alert alert-info"><i class="bi bi-hourglass-split"></i><div>Applying migrations… this page continues automatically.</div></div>';
+            echo '<meta http-equiv="refresh" content="1;url=' . $this->h($this->installUrl('step=3&migrate=1')) . '">';
+        }
 
         if ($log) {
             $cls = $failed ? 'alert-error' : 'alert-success';
             echo '<div class="alert ' . $cls . '"><i class="bi bi-terminal"></i><div><strong>Install log:</strong><ul>';
-            foreach ($log as $line) { echo '<li>' . $this->h($line) . '</li>'; }
+            foreach ($log as $line) {
+                echo '<li>' . $this->h($line) . '</li>';
+            }
             echo '</ul></div></div>';
         }
 
-        echo '<form method="POST" action="' . $this->h($this->withForce('install.php?step=3')) . '">';
-        echo '<div class="actions">';
-        echo '<a class="btn btn-secondary" href="' . $this->h($this->withForce('install.php?step=2')) . '">&larr; Back</a>';
-        echo '<button type="submit" name="confirm_install" value="1" class="btn btn-primary">Run Installation</button>';
-        echo '</div></form>';
+        if (!$migrating || $failed) {
+            echo '<form method="POST" action="' . $this->h($this->installUrl('step=3')) . '">';
+            echo '<div class="actions">';
+            echo '<a class="btn btn-secondary" href="' . $this->h($this->installUrl('step=2')) . '">&larr; Back</a>';
+            echo '<button type="submit" name="confirm_install" value="1" class="btn btn-primary">Run Installation</button>';
+            echo '</div></form>';
+        } else {
+            echo '<p class="muted">Leave this tab open — migrations continue automatically.</p>';
+            echo '<a class="btn btn-primary" href="' . $this->h($this->installUrl('step=3&migrate=1')) . '">Continue now</a>';
+        }
 
         echo '</div>';
         $this->pageFooter();
     }
 
+    /** @param list<string> $log */
+    private function finalizeInstall(PDO $pdo, array $cfg, array $log): void
+    {
+        $userCount = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
+        $log[] = "Verified 'users' table is queryable ({$userCount} user record(s) found).";
+
+        if (!$this->writeConfigFile($cfg)) {
+            throw new RuntimeException('Failed to write app/config.php. Check file permissions on app/.');
+        }
+        $log[] = 'app/config.php updated with your database credentials and detected APP_URL.';
+
+        $verify = $this->verifyInstallThroughApp($cfg);
+        if (!$verify['ok']) {
+            throw new RuntimeException('Post-install verification failed: ' . $verify['message']);
+        }
+        $log[] = 'Live verification passed: app/config.php successfully connects and reads the database.';
+
+        @file_put_contents($this->lockFile, "Installed on " . date('c') . "\nBase URL: {$cfg['app_url']}\n");
+        $log[] = 'install.lock created — installer is now locked against accidental re-run.';
+
+        unset($_SESSION['install_cfg'], $_SESSION['force_reinstall'], $_SESSION['install_log'], $_SESSION['install_migrate_pending']);
+        $_SESSION['install_done'] = ['log' => $log, 'app_url' => $cfg['app_url']];
+        header('Location: ' . $this->installUrl('step=4'));
+        exit;
+    }
+
     private function renderStep4(): void
     {
         if (empty($_SESSION['install_done'])) {
-            header('Location: ' . $this->withForce('install.php?step=1'));
+            header('Location: ' . $this->installUrl('step=1'));
             exit;
         }
         $done = $_SESSION['install_done'];

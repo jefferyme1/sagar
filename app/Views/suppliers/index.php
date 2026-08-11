@@ -58,13 +58,12 @@ require __DIR__ . '/../partials/ui/page_header.php';
                 <span class="input-group-text"><i class="bi bi-search"></i></span>
                 <input type="text" class="form-control" name="q"
                        placeholder="Company, contact, email, city, WDA#..."
-                       aria-label="Search suppliers"
                        value="<?= e($q) ?>">
             </div>
         </div>
         <div class="col-sm-6 col-md-2">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Category</label>
-            <select class="form-select form-select-sm" name="category" aria-label="Filter by category">
+            <select class="form-select form-select-sm" name="category">
                 <option value="">All Categories</option>
                 <?php foreach ($allCategories as $c): ?>
                 <option value="<?= $c['id'] ?>" <?= $catFilter === (int)$c['id'] ? 'selected' : '' ?>>
@@ -75,7 +74,7 @@ require __DIR__ . '/../partials/ui/page_header.php';
         </div>
         <div class="col-sm-6 col-md-2">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Approval Status</label>
-            <select class="form-select form-select-sm" name="approved_status" aria-label="Filter by approval status">
+            <select class="form-select form-select-sm" name="approved_status">
                 <option value="">All Statuses</option>
                 <option value="pending"   <?= $statusFilter === 'pending'   ? 'selected' : '' ?>>Pending</option>
                 <option value="approved"  <?= $statusFilter === 'approved'  ? 'selected' : '' ?>>Approved</option>
@@ -85,7 +84,7 @@ require __DIR__ . '/../partials/ui/page_header.php';
         </div>
         <div class="col-sm-6 col-md-2">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Risk Level</label>
-            <select class="form-select form-select-sm" name="risk_level" aria-label="Filter by risk level">
+            <select class="form-select form-select-sm" name="risk_level">
                 <option value="">All Risks</option>
                 <option value="low"      <?= $riskFilter === 'low'      ? 'selected' : '' ?>>Low</option>
                 <option value="medium"   <?= $riskFilter === 'medium'   ? 'selected' : '' ?>>Medium</option>
@@ -209,12 +208,12 @@ require __DIR__ . '/../partials/ui/filter_bar.php';
                     </td>
                     <td>
                         <div class="d-flex gap-1 flex-wrap">
-                            <a aria-label="View" href="<?= \App\Core\Url::base() ?>/supplier/<?= $s['id'] ?>"
+                            <a href="<?= \App\Core\Url::base() ?>/supplier/<?= $s['id'] ?>"
                                class="btn btn-sm btn-outline-primary" title="View">
                                 <i class="bi bi-eye"></i>
                             </a>
                             <?php if (hasAccess('suppliers','edit') && ($s['status'] ?? '') !== 'void'): ?>
-                            <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/supplier/<?= $s['id'] ?>/edit"
+                            <a href="<?= \App\Core\Url::base() ?>/supplier/<?= $s['id'] ?>/edit"
                                class="btn btn-sm btn-outline-secondary" title="Edit">
                                 <i class="bi bi-pencil"></i>
                             </a>

@@ -129,8 +129,7 @@ class CustomerController extends Controller
             'nhs_customer' => '0', 'nhs_framework_ref' => '',
             'onboarding_date' => date('Y-m-d'),
             'bank_name' => '', 'bank_account_number' => '', 'bank_sort_code' => '',
-            'payment_terms' => '30 days', 'default_payment_terms_code' => 'net_30',
-            'payment_cycle' => 'invoice_plus_days', 'statement_day' => '1', 'credit_limit' => '',
+            'payment_terms' => '30 days', 'default_payment_terms_code' => 'net_30', 'credit_limit' => '',
             'account_status' => 'active', 'next_review_date' => '', 'notes' => '',
         ];
         $selectedCats = [];
@@ -167,7 +166,6 @@ class CustomerController extends Controller
                 $d['default_payment_terms_code'] = $term['code'];
                 $newId = $model->create($d, (int)Session::get('user_id'), $selectedCats);
                 $model->saveDefaultPaymentTerms($newId, $term['code'], $term['label']);
-                \App\Services\PartyCreditService::savePartyCycle('customers', $newId, $d);
                 $model->saveTransportMeta($newId, [
                     'transport_arrangement' => $_POST['transport_arrangement'] ?? 'per_order',
                     'preferred_transport_provider_id' => $_POST['preferred_transport_provider_id'] ?? '',
@@ -234,8 +232,6 @@ class CustomerController extends Controller
             if (!isset($d[$k])) $d[$k] = '';
         }
         $d['nhs_customer'] = (string)(int)($d['nhs_customer'] ?? 0);
-        $d['payment_cycle'] = $cust['payment_cycle'] ?? 'invoice_plus_days';
-        $d['statement_day'] = (string)($cust['statement_day'] ?? '1');
         $selectedCats = $model->currentCategoryIds($id);
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -271,7 +267,6 @@ class CustomerController extends Controller
                 $d['default_payment_terms_code'] = $term['code'];
                 $model->update($id, $d, $selectedCats);
                 $model->saveDefaultPaymentTerms($id, $term['code'], $term['label']);
-                \App\Services\PartyCreditService::savePartyCycle('customers', $id, $d);
                 $model->saveTransportMeta($id, [
                     'transport_arrangement' => $_POST['transport_arrangement'] ?? 'per_order',
                     'preferred_transport_provider_id' => $_POST['preferred_transport_provider_id'] ?? '',
@@ -421,8 +416,6 @@ class CustomerController extends Controller
         } catch (\Throwable $e) {
         }
 
-        $creditExposure = \App\Services\PartyCreditService::customerExposure($id);
-
         $this->render('customers/view', [
             'pageTitle'            => $cust['customer_name'],
             'breadcrumb'           => [['label' => 'Customers', 'url' => \App\Core\Url::to('customers')], ['label' => $cust['customer_name']]],
@@ -440,7 +433,6 @@ class CustomerController extends Controller
             'nextStatuses'          => $model->allowedNextStatuses((string)($cust['account_status'] ?? 'active'), $cust),
             'verificationDocs'     => $verificationDocs,
             'verificationStatus'   => (string)($cust['verification_status'] ?? 'draft'),
-            'creditExposure'       => $creditExposure,
         ]);
     }
 

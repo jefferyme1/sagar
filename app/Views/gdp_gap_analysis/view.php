@@ -90,10 +90,10 @@ $canEdit = hasAccess('gdp_gap_analysis', 'edit') && ($analysis['status'] ?? '') 
       <?php endforeach; ?>
     </div>
     <?php endif; ?>
-    <?php if (hasAccess('gdp_gap_analysis', 'delete') && ($analysis['status'] ?? '') !== 'void'): ?>
+    <?php if (hasAccess('gdp_gap_analysis', 'void') && ($analysis['status'] ?? '') !== 'void'): ?>
     <div class="form-card">
       <div class="section-heading">Void</div>
-      <?php $moduleSlug = 'gdp_gap_analysis'; $recordId = (int)$id; $recordLabel = $analysis['analysis_number']; require __DIR__ . '/../partials/void_button.php'; ?>
+      <?php $moduleSlug = 'gdp_gap_analysis'; $recordId = (int)$id; $recordLabel = $analysis['analysis_number']; $voidButtonRequiredAction = 'void'; require __DIR__ . '/../partials/void_button.php'; unset($voidButtonRequiredAction); ?>
     </div>
     <?php endif; ?>
   </div>

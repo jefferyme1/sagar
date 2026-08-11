@@ -32,7 +32,7 @@ function ukDateDoc(?string $d): string { if (!$d || $d==='0000-00-00') return 'â
                     <div class="d-flex gap-1">
                         <a href="<?= \App\Core\Url::base() ?>/document-control/<?= $doc['id'] ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('document_controls','edit')): ?><a href="<?= \App\Core\Url::base() ?>/document-control/<?= $doc['id'] ?>/edit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a><?php endif; ?>
-                        <?php if (hasAccess('document_controls','delete') && $doc['status'] !== 'void'): ?><?php $moduleSlug='document_controls'; $recordId=(int)$doc['id']; $recordLabel=$doc['document_number']; require __DIR__.'/../partials/void_button.php'; ?><?php endif; ?>
+                        <?php if (hasAccess('document_controls','void') && $doc['status'] !== 'void'): ?><?php $moduleSlug='document_controls'; $recordId=(int)$doc['id']; $recordLabel=$doc['document_number']; $voidButtonRequiredAction='void'; require __DIR__.'/../partials/void_button.php'; unset($voidButtonRequiredAction); ?><?php endif; ?>
                     </div>
                 </td>
             </tr>

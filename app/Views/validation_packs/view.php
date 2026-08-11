@@ -94,10 +94,17 @@ $canEditItems = hasAccess('validation_packs', 'edit') && !in_array($pack['status
       <?php endif; ?>
     </div>
     <?php endif; ?>
-    <?php if (hasAccess('validation_packs', 'delete') && $pack['status'] !== 'void'): ?>
+    <?php if (hasAccess('validation_packs', 'void') && $pack['status'] !== 'void'): ?>
     <div class="form-card">
       <div class="section-heading">Void</div>
-      <?php $moduleSlug = 'validation_packs'; $recordId = (int)$id; $recordLabel = $pack['pack_number']; require __DIR__ . '/../partials/void_button.php'; ?>
+      <?php
+      $moduleSlug = 'validation_packs';
+      $recordId = (int)$id;
+      $recordLabel = $pack['pack_number'];
+      $voidButtonRequiredAction = 'void';
+      require __DIR__ . '/../partials/void_button.php';
+      unset($voidButtonRequiredAction);
+      ?>
     </div>
     <?php endif; ?>
   </div>

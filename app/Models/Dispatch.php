@@ -312,22 +312,6 @@ class Dispatch extends Model
         ]);
         $dispatchId = (int)$this->db->lastInsertId();
 
-        // Fail-closed: never bind a restricted / expired batch on any create status.
-        foreach ($items as $idx => $it) {
-            $batchId = (int)($it['batch_id'] ?? 0);
-            if ($batchId <= 0) {
-                continue;
-            }
-            $chk = $this->db->prepare('SELECT id, status, expiry_date FROM stock_batches WHERE id = ?');
-            $chk->execute([$batchId]);
-            $batch = $chk->fetch(\PDO::FETCH_ASSOC) ?: null;
-            try {
-                StockBatch::assertOutboundSaleable($batch, 'be used on a dispatch');
-            } catch (\RuntimeException $e) {
-                throw new \RuntimeException('Line ' . ($idx + 1) . ': ' . $e->getMessage());
-            }
-        }
-
         $itemStmt = $this->db->prepare(
             "INSERT INTO dispatch_items
                 (dispatch_id, sales_order_item_id, product_id, product_name, batch_id, batch_number, expiry_date, quantity_dispatched, notes)
@@ -354,35 +338,17 @@ class Dispatch extends Model
         }
         $this->refreshConsignmentType($dispatchId);
 
-        // Ready: wire dispatch_id for traceability only when batch is outbound-saleable.
-        if (in_array($d['status'], ['ready'], true)) {
-            $this->wireReadyBatches($dispatchId, $items);
+        // If there's a sales order, also wire stock_batches.dispatch_id for traceability even if draft? No, only when dispatched for now.
+        // For ready status, we still wire dispatch_id for traceability but don't move stock yet.
+        if (in_array($d['status'], ['ready'], true) && $d['sales_order_id']) {
+            foreach ($items as $it) {
+                if (!empty($it['batch_id'])) {
+                    $this->db->prepare("UPDATE stock_batches SET dispatch_id = ? WHERE id = ?")->execute([$dispatchId, $it['batch_id']]);
+                }
+            }
         }
 
         return $dispatchId;
-    }
-
-    /**
-     * Bind batches to a ready dispatch only when saleable (available + not calendar-expired).
-     * @param list<array<string,mixed>> $items
-     */
-    private function wireReadyBatches(int $dispatchId, array $items): void
-    {
-        foreach ($items as $idx => $it) {
-            $batchId = (int)($it['batch_id'] ?? 0);
-            if ($batchId <= 0) {
-                continue;
-            }
-            $lock = $this->db->prepare('SELECT id, status, expiry_date FROM stock_batches WHERE id = ? FOR UPDATE');
-            $lock->execute([$batchId]);
-            $batch = $lock->fetch(\PDO::FETCH_ASSOC) ?: null;
-            try {
-                StockBatch::assertOutboundSaleable($batch, 'be bound to a Ready dispatch');
-            } catch (\RuntimeException $e) {
-                throw new \RuntimeException('Line ' . ($idx + 1) . ': ' . $e->getMessage());
-            }
-            $this->db->prepare('UPDATE stock_batches SET dispatch_id = ? WHERE id = ?')->execute([$dispatchId, $batchId]);
-        }
     }
 
     public function update(int $id, array $d, array $items, int $updatedBy): void
@@ -487,9 +453,13 @@ class Dispatch extends Model
                 }
             }
         } else {
-            // Now is ready/draft - wire dispatch_id only when Ready and batch is saleable
+            // Now is ready/draft - just wire dispatch_id for traceability if ready
             if (in_array($d['status'], ['ready'], true)) {
-                $this->wireReadyBatches($id, $items);
+                foreach ($items as $it) {
+                    if (!empty($it['batch_id'])) {
+                        $this->db->prepare("UPDATE stock_batches SET dispatch_id = ? WHERE id = ?")->execute([$id, $it['batch_id']]);
+                    }
+                }
             }
         }
 
@@ -721,10 +691,11 @@ class Dispatch extends Model
             if (!$batch) {
                 throw new \RuntimeException('Line(s) ' . $lineLabel . ": batch #{$batchId} not found.");
             }
-            try {
-                StockBatch::assertOutboundSaleable($batch, 'be dispatched');
-            } catch (\RuntimeException $e) {
-                throw new \RuntimeException('Line(s) ' . $lineLabel . ': ' . $e->getMessage());
+            if (($batch['status'] ?? '') !== 'available') {
+                throw new \RuntimeException('Line(s) ' . $lineLabel . ": batch #{$batchId} status is '{$batch['status']}' — only available stock may be dispatched.");
+            }
+            if (!empty($batch['expiry_date']) && $batch['expiry_date'] < date('Y-m-d')) {
+                throw new \RuntimeException('Line(s) ' . $lineLabel . ": batch #{$batchId} is expired.");
             }
             // Total for this batch while locked (covers split lines).
             if ((float)$batch['quantity_available'] + 0.00001 < $qty) {
@@ -922,7 +893,11 @@ class Dispatch extends Model
             if ($nowDisp && !$wasDisp) {
                 $this->processStockMovementsOnDispatch($id, $d, $items, $by);
             } elseif ($to === 'ready') {
-                $this->wireReadyBatches($id, $items);
+                foreach ($items as $it) {
+                    if (!empty($it['batch_id'])) {
+                        $this->db->prepare('UPDATE stock_batches SET dispatch_id = ? WHERE id = ?')->execute([$id, $it['batch_id']]);
+                    }
+                }
             }
 
             $sets = ['status=?'];

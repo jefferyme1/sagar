@@ -32,22 +32,6 @@ class LineItemHelper
             $batchId = $batchMode === 'stock' ? (int)($post['stock_batch_id'][$i] ?? 0) : 0;
             $batchNumber = $batchMode === 'pending' ? '' : trim((string)($post['batch_number'][$i] ?? ''));
             $expiry = $batchMode === 'pending' ? '' : trim((string)($post['expiry_date'][$i] ?? ''));
-            $purpose = (string)($post['line_purpose'][$i] ?? 'wholesale');
-            if (!in_array($purpose, ['wholesale', 'pharmacy_use', 'quality_sample', 'other'], true)) {
-                $purpose = 'wholesale';
-            }
-            $pharmacyQty = max(0, min($qty, (float)($post['pharmacy_use_qty'][$i] ?? 0)));
-            // Qty split drives purpose: default wholesale (pharmacy qty 0).
-            if ($pharmacyQty <= 0) {
-                $purpose = ($purpose === 'quality_sample' || $purpose === 'other') ? $purpose : 'wholesale';
-            } elseif ($pharmacyQty + 0.0001 >= $qty) {
-                $purpose = 'pharmacy_use';
-            } else {
-                // Partial pharmacy — keep wholesale as commercial default; pharmacy qty holds the split.
-                $purpose = 'wholesale';
-            }
-            $recvQty = max(0, (float)($post['quantity_received'][$i] ?? 0));
-            $shortReason = trim((string)($post['shortfall_reason'][$i] ?? ''));
             $rows[] = [
                 'product_id' => (int)($post['product_id'][$i] ?? 0),
                 'product_name' => $name,
@@ -56,7 +40,6 @@ class LineItemHelper
                 'batch_number' => $batchNumber,
                 'expiry_date' => $expiry,
                 'quantity' => $qty,
-                'quantity_received' => round($recvQty, 2),
                 'rate' => $rate,
                 'discount_percent' => $discount,
                 'discount_rebate_per_unit' => $adjustment,
@@ -66,9 +49,6 @@ class LineItemHelper
                 'line_total' => $net,
                 'gross_amount' => round($net + $vatAmount, 2),
                 'notes' => trim((string)($post['item_notes'][$i] ?? '')),
-                'line_purpose' => $purpose,
-                'pharmacy_use_qty' => round($pharmacyQty, 2),
-                'shortfall_reason' => $shortReason,
             ];
         }
         return $rows;

@@ -14,7 +14,7 @@ class ValidationPackController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('validation_packs', 'delete');
+            $this->requireAccess('validation_packs', 'void');
             $result = $m->void((int)$_POST['void_id'], trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Validation pack voided. Record retained for audit.');
@@ -56,7 +56,7 @@ class ValidationPackController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('validation_packs', 'delete');
+            $this->requireAccess('validation_packs', 'void');
             $result = $m->void((int)$_POST['void_id'], trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Validation pack voided. Record retained for audit.');

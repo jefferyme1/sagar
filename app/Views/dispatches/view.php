@@ -187,7 +187,7 @@ $statusBadge = [
 <?php if (hasAccess('dispatches', 'edit') && !empty($nextStatuses)): ?>
 <div class="form-card mt-3">
     <div class="section-heading">Advance status</div>
-    <p class="small text-muted mb-2">Forward path only. Dispatch release requires e-sign and deducts stock. Void soft-retains the record and restores stock for released dispatches (compensating adjustment; original sale kept for audit).</p>
+    <p class="small text-muted mb-2">Forward path only. Dispatch release requires e-sign and deducts stock. Void uses SoftLifecycle.</p>
     <?php foreach ($nextStatuses as $to): ?>
       <?php if ($to === 'dispatched'): ?>
       <form method="POST" class="mb-2 border rounded p-2">

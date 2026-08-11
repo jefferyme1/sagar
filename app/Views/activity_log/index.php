@@ -205,7 +205,7 @@
                     </td>
                     <td class="text-center">
                         <?php if ($hasChanges): ?>
-                        <button aria-label="Show changes" class="btn btn-sm btn-outline-secondary py-0 px-1"
+                        <button class="btn btn-sm btn-outline-secondary py-0 px-1"
                                 data-bs-toggle="collapse"
                                 data-bs-target="#<?= $collapseId ?>"
                                 title="Show changes">

@@ -20,36 +20,30 @@ abstract class Controller
             $this->redirect('login');
         }
 
-        // NOTE: Forced password-change and MFA-enrolment gates intentionally
-        // disabled for this deployment (per client request). The session flags
-        // below are still written/read for compatibility, but never redirect.
-        // To restore: re-enable the two blocks that follow.
-        if (false) {
-            // Force password change after first login / seeded default credentials
-            if ((int)Session::get('must_change_password', 0) === 1) {
+        // Force password change after first login / seeded default credentials
+        if ((int)Session::get('must_change_password', 0) === 1) {
+            $route = (string)($_GET['route'] ?? '');
+            $path  = trim((string)($_GET['_path'] ?? ''), '/');
+            $allowed = in_array($route, ['profile', 'logout'], true)
+                || in_array($path, ['profile', 'logout'], true)
+                || $path === '' && $route === 'profile';
+            if (!$allowed) {
+                Session::flash('flash_error', 'Please change your password before continuing.');
+                $this->redirect('profile');
+            }
+        }
+        // MFA enroll gate — only when MFA is not optional and session still requires it.
+        if ((int)Session::get('must_enroll_mfa', 0) === 1) {
+            if (\App\Services\MfaService::frameworkOptional()) {
+                Session::set('must_enroll_mfa', 0);
+            } else {
                 $route = (string)($_GET['route'] ?? '');
                 $path  = trim((string)($_GET['_path'] ?? ''), '/');
                 $allowed = in_array($route, ['profile', 'logout'], true)
-                    || in_array($path, ['profile', 'logout'], true)
-                    || $path === '' && $route === 'profile';
+                    || in_array($path, ['profile', 'logout'], true);
                 if (!$allowed) {
-                    Session::flash('flash_error', 'Please change your password before continuing.');
+                    Session::flash('flash_error', 'Please enrol multi-factor authentication before continuing.');
                     $this->redirect('profile');
-                }
-            }
-            // MFA enroll gate — only when MFA is not optional and session still requires it.
-            if ((int)Session::get('must_enroll_mfa', 0) === 1) {
-                if (\App\Services\MfaService::frameworkOptional()) {
-                    Session::set('must_enroll_mfa', 0);
-                } else {
-                    $route = (string)($_GET['route'] ?? '');
-                    $path  = trim((string)($_GET['_path'] ?? ''), '/');
-                    $allowed = in_array($route, ['profile', 'logout'], true)
-                        || in_array($path, ['profile', 'logout'], true);
-                    if (!$allowed) {
-                        Session::flash('flash_error', 'Please enrol multi-factor authentication before continuing.');
-                        $this->redirect('profile');
-                    }
                 }
             }
         }

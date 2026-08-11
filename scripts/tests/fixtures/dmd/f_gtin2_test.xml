@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GTIN_DETAILS>
+  <AMPPS>
+    <AMPP>
+      <AMPPID>37365911000001107</AMPPID>
+      <GTINDATA>
+        <GTIN>5037563003235</GTIN>
+        <STARTDT>2019-03-13</STARTDT>
+      </GTINDATA>
+    </AMPP>
+    <AMPP>
+      <AMPPID>37365911000001108</AMPPID>
+      <GTINDATA>
+        <GTIN>5012345678900</GTIN>
+        <STARTDT>2020-01-01</STARTDT>
+      </GTINDATA>
+    </AMPP>
+  </AMPPS>
+</GTIN_DETAILS>

@@ -8,6 +8,12 @@ use PDO;
 /**
  * Soft lifecycle for GDP/finance-critical records.
  * Never hard-delete; void/cancel/supersede with mandatory reason + audit.
+ *
+ * Status, void_reason, lifecycle event and audit write are one logical unit:
+ * - SoftLifecycle-owned transaction: commit on success; roll back and return
+ *   a controlled failure result on error.
+ * - Caller-owned (joined) transaction: never commit/roll back the outer TX;
+ *   lifecycle/audit failures throw so the caller cannot commit accidentally.
  */
 class SoftLifecycle
 {
@@ -20,6 +26,27 @@ class SoftLifecycle
         'suspend' => 'Suspend',
         'archive' => 'Archive',
     ];
+
+    /** @var null|callable():void Test-only hook before lifecycle INSERT. */
+    private static $testBeforeLifecycleWrite = null;
+
+    /** @var null|callable():void Test-only hook before audit write. */
+    private static $testBeforeAuditWrite = null;
+
+    /**
+     * @internal Automated tests only. Requires CLI + AARJAY_TEST_MODE === true.
+     * @throws \LogicException when invoked outside the gated CLI test harness
+     */
+    public static function setTestHooks(?callable $beforeLifecycle = null, ?callable $beforeAudit = null): void
+    {
+        if (\PHP_SAPI !== 'cli' || !defined('AARJAY_TEST_MODE') || \AARJAY_TEST_MODE !== true) {
+            throw new \LogicException(
+                'SoftLifecycle::setTestHooks() is restricted to CLI runs with AARJAY_TEST_MODE enabled.'
+            );
+        }
+        self::$testBeforeLifecycleWrite = $beforeLifecycle;
+        self::$testBeforeAuditWrite = $beforeAudit;
+    }
 
     /**
      * Set status on a row and append a lifecycle event + audit trail entry.
@@ -47,35 +74,47 @@ class SoftLifecycle
         }
 
         $db = Database::connection();
-        $stmt = $db->prepare("SELECT * FROM `{$table}` WHERE id = ?");
-        $stmt->execute([$id]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$row) {
-            return ['ok' => false, 'message' => 'Record not found.', 'from_status' => null];
+        $ownedTx = !$db->inTransaction();
+        if ($ownedTx) {
+            $db->beginTransaction();
         }
 
-        $from = (string)($row[$statusColumn] ?? '');
-        if ($from === $toStatus) {
-            return ['ok' => false, 'message' => 'Record is already in status "' . $toStatus . '".', 'from_status' => $from];
-        }
-
-        $db->prepare("UPDATE `{$table}` SET `{$statusColumn}` = ? WHERE id = ?")->execute([$toStatus, $id]);
-
+        $from = null;
         try {
-            $tsCol = $db->prepare(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS
-                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'status_changed_at'"
-            );
-            $tsCol->execute([$table]);
-            if ((int)$tsCol->fetchColumn() > 0) {
-                $db->prepare("UPDATE `{$table}` SET `status_changed_at` = NOW() WHERE id = ?")->execute([$id]);
+            $stmt = $db->prepare("SELECT * FROM `{$table}` WHERE id = ? FOR UPDATE");
+            $stmt->execute([$id]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$row) {
+                if ($ownedTx && $db->inTransaction()) {
+                    $db->rollBack();
+                }
+                return ['ok' => false, 'message' => 'Record not found.', 'from_status' => null];
             }
-        } catch (\Throwable $e) {
-        }
 
-        // Persist reason on the row when void_reason column exists
-        if ($action === 'void') {
+            $from = (string)($row[$statusColumn] ?? '');
+            if ($from === $toStatus) {
+                if ($ownedTx && $db->inTransaction()) {
+                    $db->rollBack();
+                }
+                return ['ok' => false, 'message' => 'Record is already in status "' . $toStatus . '".', 'from_status' => $from];
+            }
+
+            $db->prepare("UPDATE `{$table}` SET `{$statusColumn}` = ? WHERE id = ?")->execute([$toStatus, $id]);
+
             try {
+                $tsCol = $db->prepare(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'status_changed_at'"
+                );
+                $tsCol->execute([$table]);
+                if ((int)$tsCol->fetchColumn() > 0) {
+                    $db->prepare("UPDATE `{$table}` SET `status_changed_at` = NOW() WHERE id = ?")->execute([$id]);
+                }
+            } catch (\Throwable $e) {
+                // Optional column probe only — real write failures surface below.
+            }
+
+            if ($action === 'void') {
                 $col = $db->prepare(
                     "SELECT COUNT(*) FROM information_schema.COLUMNS
                      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'void_reason'"
@@ -84,41 +123,62 @@ class SoftLifecycle
                 if ((int)$col->fetchColumn() > 0) {
                     $db->prepare("UPDATE `{$table}` SET `void_reason` = ? WHERE id = ?")->execute([$reason, $id]);
                 }
-            } catch (\Throwable $e) {
             }
-        }
 
-        $userId = (int)Session::get('user_id', 0) ?: null;
-        $userRole = (string)(Session::get('user_role') ?? '');
+            $userId = (int)Session::get('user_id', 0) ?: null;
+            $userRole = (string)(Session::get('user_role') ?? '');
 
-        try {
+            if (self::$testBeforeLifecycleWrite !== null) {
+                (self::$testBeforeLifecycleWrite)();
+            }
+
             $db->prepare(
                 'INSERT INTO record_lifecycle_events
                  (module, record_type, record_id, record_ref, action, from_status, to_status, reason, user_id, user_role, site_context)
                  VALUES (?,?,?,?,?,?,?,?,?,?,?)'
             )->execute([
                 $module, $recordType, $id, $recordRef ?: null, $action,
-                $from ?: null, $toStatus, $reason, $userId, $userRole ?: null, $siteContext,
+                $from !== '' ? $from : null, $toStatus, $reason, $userId, $userRole !== '' ? $userRole : null, $siteContext,
             ]);
+
+            if (self::$testBeforeAuditWrite !== null) {
+                (self::$testBeforeAuditWrite)();
+            }
+
+            AuditService::voided(
+                $module,
+                ucfirst($action) . " {$recordType} {$recordRef} (ID {$id}): {$reason}",
+                $id,
+                $recordType,
+                [
+                    'action' => $action,
+                    'from_status' => $from,
+                    'to_status' => $toStatus,
+                    'reason' => $reason,
+                    'site_context' => $siteContext,
+                ]
+            );
+
+            if ($ownedTx) {
+                $db->commit();
+            }
+
+            return ['ok' => true, 'message' => ucfirst($action) . ' recorded.', 'from_status' => $from];
         } catch (\Throwable $e) {
-            // Table may not exist until migration; still keep status change + audit
+            if ($ownedTx) {
+                if ($db->inTransaction()) {
+                    $db->rollBack();
+                }
+                error_log('[SoftLifecycle] transition failed: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+                return [
+                    'ok' => false,
+                    'message' => 'Unable to complete the lifecycle transition. No changes were saved.',
+                    'from_status' => $from,
+                ];
+            }
+            // Joined caller-owned TX: never roll back / commit here — propagate.
+            throw $e;
         }
-
-        AuditService::voided(
-            $module,
-            ucfirst($action) . " {$recordType} {$recordRef} (ID {$id}): {$reason}",
-            $id,
-            $recordType,
-            [
-                'action' => $action,
-                'from_status' => $from,
-                'to_status' => $toStatus,
-                'reason' => $reason,
-                'site_context' => $siteContext,
-            ]
-        );
-
-        return ['ok' => true, 'message' => ucfirst($action) . ' recorded.', 'from_status' => $from];
     }
 
     public static function void(

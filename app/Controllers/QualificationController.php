@@ -17,7 +17,7 @@ class QualificationController extends Controller
 {
     public function indexAction(): void
     {
-        $this->requireQualificationViewAccess();
+        $this->requireAccess('qualifications', 'view');
         $m = new Qualification();
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
@@ -37,32 +37,17 @@ class QualificationController extends Controller
         $decision = trim($_GET['decision'] ?? '');
         $dossierStatusRaw = trim($_GET['dossier_status'] ?? '');
         $dossierStatus = isset(Qualification::DOSSIER[$dossierStatusRaw]) ? $dossierStatusRaw : '';
-        $queueRaw = trim((string)($_GET['queue'] ?? ''));
-        $queue = in_array($queueRaw, ['working', 'awaiting_rp', 'returned'], true) ? $queueRaw : '';
-        $siteFilter = \App\Helpers\Auth::resolveListSiteFilter(
-            array_key_exists('site_id', $_GET) ? (string)$_GET['site_id'] : null
-        );
-        if ($siteFilter['denied'] && $siteFilter['message']) {
-            Session::flash('flash_error', $siteFilter['message']);
-        }
         $this->render('qualifications/index', [
             'pageTitle' => 'Customer / Supplier Qualification',
             'rows' => $m->rows([
                 'type' => $type,
                 'decision' => $decision,
                 'dossier_status' => $dossierStatus,
-                'queue' => $queue,
-                'site_id' => $siteFilter['site_id'],
-                'all_sites' => $siteFilter['all_sites'],
             ]),
             'kpis' => $m->kpis(),
             'type' => $type,
             'decision' => $decision,
             'dossier_status' => $dossierStatus,
-            'queue' => $queue,
-            'siteId' => $siteFilter['filter_value'],
-            'canListAllSites' => \App\Helpers\Auth::canListAllSites(),
-            'sites' => $this->accessibleSites(),
         ]);
     }
 
@@ -78,7 +63,7 @@ class QualificationController extends Controller
 
     public function viewAction(): void
     {
-        $this->requireQualificationViewAccess();
+        $this->requireAccess('qualifications', 'view');
         $m = new Qualification();
         $id = (int)($_GET['id'] ?? 0);
         $row = $m->findForView($id);
@@ -87,12 +72,9 @@ class QualificationController extends Controller
             $this->redirect('qualifications');
         }
 
-        // Do not mutate submitted or terminal packs merely by viewing them.
-        if ($m->isDossierEditable($id)) {
-            $m->ensureChecklist($id);
-            $m->refreshCompleteness($id);
-            $row = $m->findForView($id) ?: $row;
-        }
+        $m->ensureChecklist($id);
+        $m->refreshCompleteness($id);
+        $row = $m->findForView($id) ?: $row;
         $isVoid = ($row['status'] ?? 'active') === 'void';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -124,19 +106,15 @@ class QualificationController extends Controller
         $esignSignatures = EsignService::profilesForCurrentUser('approval');
         $hasActiveApprovalProfile = $esignSignatures !== [];
         $missing = $m->incompleteRequiredItems($id, false);
-        $checklist = $m->checklist($id);
-        $canEdit = !$isVoid && $m->isDossierEditable($id) && $this->hasAccess('qualifications', 'edit');
+        $canEdit = !$isVoid && $this->hasAccess('qualifications', 'edit');
         $canVoid = !$isVoid && $this->hasAccess('qualifications', 'void');
-        $missingDetails = $m->missingRequiredDetails($id, false);
-        $activelyReturned = $m->isActivelyReturned($row);
 
         $this->render('qualifications/view', [
             'pageTitle' => $row['qualification_number'],
             'row' => $row,
             'id' => $id,
-            'checklist' => $checklist,
+            'checklist' => $m->checklist($id),
             'documents' => $m->documents($id),
-            'documentsByItem' => $m->documentsGroupedByChecklistItem($id),
             'licenceReviews' => $m->licenceReviews($id),
             'agreements' => $m->technicalAgreements($row['party_type'] ?? null),
             'canEdit' => $canEdit,
@@ -147,9 +125,6 @@ class QualificationController extends Controller
             'qualificationDecisionDisplay' => $this->qualificationDecisionDisplay($row),
             'dossierStatus' => $dossier,
             'missing' => $missing,
-            'missingDetails' => $missingDetails,
-            'activelyReturned' => $activelyReturned,
-            'returnedCorrectionItems' => $m->returnedCorrectionItems($row, $checklist),
             'esignSignatures' => $esignSignatures,
             'itemStatuses' => Qualification::ITEM_STATUS,
             'decisions' => Qualification::DECISIONS,
@@ -204,7 +179,6 @@ class QualificationController extends Controller
 
         $recipients = $m->resolveSignatureReadyRpRecipients();
         if ($recipients === []) {
-            $why = $m->explainMissingRpSubmitRecipients();
             AuditService::record('UPDATE', 'Qualifications', 'Submit for RP approval blocked — no signature-ready recipients', [
                 'record_id' => $id,
                 'record_type' => 'qualification',
@@ -212,14 +186,11 @@ class QualificationController extends Controller
                 'new_values' => [
                     'recipient_count' => 0,
                     'dossier_status_unchanged' => $dossier,
-                    'blockers' => $why,
                 ],
             ]);
             Session::flash(
                 'flash_error',
-                'Cannot submit for RP approval: no authorised recipient can review and sign. '
-                . implode(' ', $why)
-                . ' Sign in as RP → Electronic Signatures → create an Approval profile, then retry.'
+                'Cannot submit for RP approval: no authorised recipient is available to review and sign. Contact your system administrator.'
             );
             return;
         }
@@ -406,93 +377,6 @@ class QualificationController extends Controller
         return $type !== '' ? $type : 'trading partner';
     }
 
-    private function returnForCorrection(Qualification $m, int $id): void
-    {
-        $uid = (int)Session::get('user_id');
-        $role = (string)Session::get('user_role');
-        if (!$this->canApproveQualificationAsRp($uid, $role)) {
-            Session::flash('flash_error', 'Only an authorised RP or user with an active RP delegation may return this dossier. Admin or Deputy RP role alone is not sufficient.');
-            return;
-        }
-        $reason = trim((string)($_POST['return_reason'] ?? ''));
-        if ($reason === '') {
-            Session::flash('flash_error', 'A non-empty return reason is required.');
-            return;
-        }
-        $itemIds = array_map('intval', (array)($_POST['return_item_ids'] ?? []));
-        $db = Database::connection();
-        $ownedTx = !$db->inTransaction();
-        try {
-            if ($ownedTx) {
-                $db->beginTransaction();
-            }
-            $lock = $db->prepare(
-                'SELECT id, dossier_status, status, submission_version, submitted_by, created_by,
-                        qualification_number, party_type, customer_id, supplier_id
-                 FROM qualifications WHERE id=? FOR UPDATE'
-            );
-            $lock->execute([$id]);
-            $row = $lock->fetch(\PDO::FETCH_ASSOC);
-            if (!$row || ($row['status'] ?? 'active') === 'void') {
-                throw new \RuntimeException('Qualification dossier not found or void.');
-            }
-            if ((string)($row['dossier_status'] ?? '') !== 'pending_rp') {
-                throw new \RuntimeException('Only a dossier awaiting RP approval can be returned.');
-            }
-
-            $selected = $m->returnForCorrection($id, $uid, $reason, $itemIds);
-            $closedTasks = WorkflowTaskEmitter::completeOpenForRecordOrFail(
-                'qualification',
-                $id,
-                'Closed after RP returned submission version ' . (int)($row['submission_version'] ?? 0) . ' for correction.',
-                $uid
-            );
-
-            $recipientId = (int)($row['submitted_by'] ?? 0) ?: (int)($row['created_by'] ?? 0);
-            $notificationId = null;
-            if ($recipientId > 0) {
-                $ref = (string)($row['qualification_number'] ?? ('#' . $id));
-                $notificationId = (new Notification())->createPrivate([
-                    'user_id' => $recipientId,
-                    'alert_type' => 'qualification_returned',
-                    'title' => 'Correction required: ' . $ref,
-                    'message' => 'The RP returned qualification dossier ' . $ref . ' for correction. Reason: ' . $reason,
-                    'link_url' => Url::to('qualification_view', ['id' => $id]),
-                    'priority' => 'high',
-                    'reference_id' => $id,
-                    'reference_type' => 'qualification',
-                    'dedupe_key' => sprintf(
-                        'qualification:%d:returned:%d:user:%d',
-                        $id,
-                        (int)($row['submission_version'] ?? 0),
-                        $recipientId
-                    ),
-                ]);
-            }
-            if ($ownedTx) {
-                $db->commit();
-            }
-            AuditService::updated('Qualifications', 'RP returned dossier for correction', $id, 'qualification', [
-                'dossier_status' => 'pending_rp',
-                'submission_version' => (int)($row['submission_version'] ?? 0),
-            ], [
-                'dossier_status' => 'in_progress',
-                'return_reason' => $reason,
-                'returned_by' => $uid,
-                'return_submission_version' => (int)($row['submission_version'] ?? 0),
-                'correction_items' => $selected,
-                'notification_id' => $notificationId,
-                'closed_task_count' => $closedTasks,
-            ]);
-            Session::flash('flash_success', 'Dossier returned for correction. The submitted pack is editable again.');
-        } catch (\Throwable $e) {
-            if ($ownedTx && $db->inTransaction()) {
-                $db->rollBack();
-            }
-            Session::flash('flash_error', $e->getMessage());
-        }
-    }
-
     private function canApproveQualificationAsRp(int $userId, string $role): bool
     {
         if ($userId <= 0) {
@@ -502,32 +386,6 @@ class QualificationController extends Controller
             return true;
         }
         return AuthorityDelegationService::hasActiveRpDelegation($userId);
-    }
-
-    /**
-     * List/view access for qualification dossiers.
-     * Module permission OR RP / Deputy RP / active RP delegation (so RP Portal Review works
-     * even when the permissions row was never seeded). Does not grant edit/create/void/decide.
-     */
-    private function requireQualificationViewAccess(): void
-    {
-        $this->requireLogin();
-        if ($this->hasAccess('qualifications', 'view') || \App\Helpers\Auth::hasRpAuthority(false)) {
-            return;
-        }
-        try {
-            \App\Services\AuditService::record('PERMISSION_DENIED', 'Security', 'Module action denied', [
-                'severity' => 'warning',
-                'new_values' => ['module' => 'qualifications', 'action' => 'view'],
-            ]);
-        } catch (\Throwable $e) {
-        }
-        Session::flash(
-            'flash_error',
-            'You do not have permission to view on module "qualifications". '
-            . 'Regulated actions (approve/release/sign/override) require explicit permission and/or RP authority — Admin role alone is not sufficient.'
-        );
-        $this->redirect('dashboard');
     }
 
     /** Decision KPI / panel label for the current dossier state. */
@@ -562,9 +420,6 @@ class QualificationController extends Controller
         $uid = (int)Session::get('user_id');
 
         try {
-            if (!in_array($action, ['rp_approve', 'rp_return'], true) && !$m->isDossierEditable($id)) {
-                throw new \RuntimeException('This dossier is locked. Awaiting-RP and terminal dossiers cannot be changed by staff.');
-            }
             switch ($action) {
                 case 'update_item':
                     $this->requireAccess('qualifications', 'edit');
@@ -573,13 +428,11 @@ class QualificationController extends Controller
                         $m->updateChecklistItem($itemId, [
                             'status' => trim((string)($_POST['status'] ?? 'not_started')),
                             'notes' => trim((string)($_POST['notes'] ?? '')),
-                            'na_reason' => trim((string)($_POST['na_reason'] ?? '')),
                             'due_date' => trim((string)($_POST['due_date'] ?? '')),
                         ], $uid);
                         AuditService::updated('Qualifications', 'Updated checklist item', $id, 'qualification', [], [
                             'item_id' => $itemId,
                             'status' => $_POST['status'] ?? '',
-                            'na_reason' => trim((string)($_POST['na_reason'] ?? '')),
                         ]);
                         Session::flash('flash_success', 'Checklist item updated.');
                     } catch (\InvalidArgumentException $e) {
@@ -599,7 +452,6 @@ class QualificationController extends Controller
                     // No e-sign on verify — was never gated historically
                     $result = $m->advanceChecklistItemStatus($itemId, $to, $uid, [
                         'notes' => trim((string)($_POST['notes'] ?? '')),
-                        'na_reason' => trim((string)($_POST['na_reason'] ?? '')),
                         'due_date' => trim((string)($_POST['due_date'] ?? '')),
                     ]);
                     if ($result['ok']) {
@@ -609,12 +461,7 @@ class QualificationController extends Controller
                             $itemId,
                             'qualification_checklist_item',
                             ['status' => $result['from']],
-                            [
-                                'status' => $result['to'],
-                                'na_reason' => $result['to'] === 'na'
-                                    ? trim((string)($_POST['na_reason'] ?? ''))
-                                    : null,
-                            ]
+                            ['status' => $result['to']]
                         );
                         Session::flash('flash_success', $result['message']);
                     } else {
@@ -763,10 +610,6 @@ class QualificationController extends Controller
                     $this->submitForRpApproval($m, $id);
                     break;
 
-                case 'rp_return':
-                    $this->returnForCorrection($m, $id);
-                    break;
-
                 case 'rp_approve':
                     $uid = (int)Session::get('user_id');
                     $role = (string)Session::get('user_role');
@@ -795,23 +638,9 @@ class QualificationController extends Controller
 
                     $decision = trim((string)($_POST['decision'] ?? ''));
                     $notes = trim((string)($_POST['rp_notes'] ?? ''));
-                    $conditions = trim((string)($_POST['rp_conditions'] ?? ''));
-                    $conditionReviewDate = trim((string)($_POST['condition_review_date'] ?? ''));
                     if (!in_array($decision, ['approved', 'conditional', 'rejected', 'suspended'], true)) {
                         Session::flash('flash_error', 'Invalid RP decision.');
                         break;
-                    }
-                    if ($decision === 'conditional') {
-                        if ($conditions === '') {
-                            Session::flash('flash_error', 'Conditional approval requires conditions text (partial / temporary approval terms).');
-                            break;
-                        }
-                        $notes = $notes !== ''
-                            ? ("Conditions: {$conditions}\n{$notes}")
-                            : ("Conditions: {$conditions}");
-                        if ($conditionReviewDate !== '') {
-                            $notes .= "\nReview/expiry date: {$conditionReviewDate}";
-                        }
                     }
                     $meaning = $this->qualificationDecisionMeaning($decision);
                     if ($meaning === '') {
@@ -829,11 +658,9 @@ class QualificationController extends Controller
                         'supplier_id' => (int)($fresh['supplier_id'] ?? 0) ?: null,
                         'decision' => $decision,
                         'decision_notes' => $notes,
-                        'conditions' => $decision === 'conditional' ? $conditions : null,
-                        'condition_expiry_date' => ($decision === 'conditional' && $conditionReviewDate !== '') ? $conditionReviewDate : null,
-                        'review_date' => ($decision === 'conditional' && $conditionReviewDate !== '')
-                            ? $conditionReviewDate
-                            : ($fresh['review_due_date'] ?? null),
+                        'conditions' => null,
+                        'condition_expiry_date' => null,
+                        'review_date' => $fresh['review_due_date'] ?? null,
                         'signer_user_id' => $uid,
                         'signed_at' => $signedAt,
                         'dossier_status_before_decision' => 'pending_rp',
@@ -892,11 +719,7 @@ class QualificationController extends Controller
                             break;
                         }
 
-                        $m->rpApprove($id, $decision, $uid, $notes, [
-                            'review_due_date' => ($decision === 'conditional' && $conditionReviewDate !== '')
-                                ? $conditionReviewDate
-                                : null,
-                        ]);
+                        $m->rpApprove($id, $decision, $uid, $notes);
 
                         $fin = EsignService::finalizeDeferred($auth, $canonicalPayload);
                         if (empty($fin['ok'])) {
@@ -1022,10 +845,6 @@ class QualificationController extends Controller
             Session::flash('flash_error', 'Cannot edit a voided qualification dossier.');
             $this->redirect('qualification_view', ['id' => $id]);
         }
-        if ($id && !$m->isDossierEditable($id)) {
-            Session::flash('flash_error', 'This dossier is read-only while awaiting RP approval or after a terminal RP decision.');
-            $this->redirect('qualification_view', ['id' => $id]);
-        }
         if ($id) {
             $old = $d;
         }
@@ -1036,11 +855,6 @@ class QualificationController extends Controller
                 if (!in_array($k, ['id', 'created_at', 'updated_at', 'created_by', 'qualification_number', 'dossier_status', 'dossier_complete_pct', 'last_licence_review_date', 'status', 'status_changed_at', 'void_reason'], true)) {
                     $d[$k] = trim($_POST[$k] ?? '');
                 }
-            }
-            try {
-                $d = $m->normalisePartySelection($d);
-            } catch (\InvalidArgumentException $e) {
-                $errors['party_type'] = $e->getMessage();
             }
             if ($d['party_type'] === 'customer' && !$d['customer_id']) {
                 $errors['customer_id'] = 'Customer required.';
@@ -1080,29 +894,5 @@ class QualificationController extends Controller
             'agreements' => $m->technicalAgreements($d['party_type'] ?? null),
             'id' => $id,
         ]);
-    }
-
-    /** @return list<array{id:int|string,site_name:string}> */
-    private function accessibleSites(): array
-    {
-        try {
-            if (\App\Helpers\Auth::isSiteUnscoped()) {
-                return Database::connection()->query(
-                    "SELECT id, site_name FROM site_profiles WHERE COALESCE(status,'active')='active' ORDER BY site_name"
-                )->fetchAll(\PDO::FETCH_ASSOC) ?: [];
-            }
-            $ids = \App\Helpers\Auth::userSiteIds();
-            if ($ids === []) {
-                return [];
-            }
-            $ph = implode(',', array_fill(0, count($ids), '?'));
-            $stmt = Database::connection()->prepare(
-                "SELECT id, site_name FROM site_profiles WHERE id IN ({$ph}) AND COALESCE(status,'active')='active' ORDER BY site_name"
-            );
-            $stmt->execute($ids);
-            return $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
-        } catch (\Throwable $e) {
-            return [];
-        }
     }
 }

@@ -38,7 +38,7 @@ class ElectronicSignatureController extends Controller
         }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
-            $this->requireAccess('electronic_signatures', 'delete');
+            $this->requireAccess('electronic_signatures', 'void');
             $this->verifyCsrf();
             $id = (int)$_POST['void_id'];
             $result = $m->voidRecord($id, trim((string)($_POST['void_reason'] ?? '')));
@@ -51,7 +51,7 @@ class ElectronicSignatureController extends Controller
         }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_approval_id'])) {
-            $this->requireAccess('electronic_signatures', 'delete');
+            $this->requireAccess('electronic_signatures', 'void');
             $this->verifyCsrf();
             $id = (int)$_POST['void_approval_id'];
             $result = $m->voidApproval($id, trim((string)($_POST['void_reason'] ?? '')));

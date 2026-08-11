@@ -14,7 +14,7 @@ class InspectionPackController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('inspection_packs', 'delete');
+            $this->requireAccess('inspection_packs', 'void');
             $result = $m->void((int)$_POST['void_id'], trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Inspection pack voided. Record retained for audit.');
@@ -65,7 +65,7 @@ class InspectionPackController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('inspection_packs', 'delete');
+            $this->requireAccess('inspection_packs', 'void');
             $result = $m->void((int)$_POST['void_id'], trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Inspection pack voided. Record retained for audit.');

@@ -383,30 +383,6 @@ class GoodsReceiving extends Model
             $grnSiteName = $s->fetchColumn() ?: null;
         }
 
-        $caseId = null;
-        $soIdFromPr = null;
-        try {
-            $prId = (int)($d['purchase_request_id'] ?? 0);
-            if ($prId > 0) {
-                $ps = $this->db->prepare('SELECT sales_order_id, trade_case_id FROM purchase_requests WHERE id = ?');
-                $ps->execute([$prId]);
-                $prRow = $ps->fetch(\PDO::FETCH_ASSOC) ?: [];
-                $soIdFromPr = !empty($prRow['sales_order_id']) ? (int)$prRow['sales_order_id'] : null;
-                $caseId = !empty($prRow['trade_case_id']) ? (int)$prRow['trade_case_id'] : null;
-                if (!$caseId && $soIdFromPr) {
-                    $caseId = \App\Services\TradeCaseLinker::ensureForSalesOrder($soIdFromPr, $createdBy);
-                }
-            }
-            if (!$caseId) {
-                $gs = $this->db->prepare('SELECT trade_case_id FROM goods_receivings WHERE id = ?');
-                $gs->execute([$receivingId]);
-                $caseId = (int)($gs->fetchColumn() ?: 0) ?: null;
-            }
-        } catch (\Throwable $e) {
-            $caseId = null;
-            $soIdFromPr = null;
-        }
-
         $createdBatchIds = [];
         $acceptedLineCount = 0;
 
@@ -457,20 +433,12 @@ class GoodsReceiving extends Model
                 'status' => 'available',
                 'status_reason' => null,
                 'linked_purchase_invoice' => $d['supplier_invoice_reference'] ?? null,
-                'sales_order_id' => $soIdFromPr,
-                'trade_case_id' => $caseId,
                 'notes' => "Created via Goods Receiving {$receivingNumber} for PR ID {$d['purchase_request_id']}. " . ($it['notes'] ?? ''),
             ];
 
             try {
                 $batchId = $stockBatchModel->create($batchData, $createdBy);
                 $createdBatchIds[] = $batchId;
-                if ($caseId || $soIdFromPr) {
-                    try {
-                        (new \App\Models\TradeCase())->stampDocument('stock_batches', (int)$batchId, $caseId, $soIdFromPr);
-                    } catch (\Throwable $e) {
-                    }
-                }
             } catch (\Throwable $e) {
                 throw new \RuntimeException("Line {$lineNo} (batch {$it['batch_number']}): " . $e->getMessage(), 0, $e);
             }

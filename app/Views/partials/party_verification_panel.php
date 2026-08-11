@@ -54,15 +54,7 @@ $packRoute = \App\Core\Url::base() . '/' . $viewPath . '/' . $partyId . '/verifi
       </div>
       <div class="col-md-4">
         <label class="form-label small mb-0">Signed copy *</label>
-        <?php
-          $saName = 'verification_file';
-          $saId = 'party_verification_file';
-          $saAccept = '.pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx';
-          $saRequired = true;
-          $saClass = 'form-control-sm';
-          $saAriaLabel = 'Signed verification pack file';
-          require __DIR__ . '/smart_attachment.php';
-        ?>
+        <input type="file" name="verification_file" class="form-control form-control-sm" required>
       </div>
       <div class="col-md-3">
         <label class="form-label small mb-0">Notes</label>

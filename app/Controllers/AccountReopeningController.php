@@ -45,7 +45,7 @@ class AccountReopeningController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('account_reopenings', 'delete');
+            $this->requireAccess('account_reopenings', 'void');
             $result = $m->voidRecord($id, trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Reopening voided. Record retained for audit.');

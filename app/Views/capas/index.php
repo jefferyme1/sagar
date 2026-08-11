@@ -117,12 +117,12 @@ function ukDateCAPA(?string $d): string { if (!$d || $d==='0000-00-00') return '
                 <td><?= $statusBadge[$c['status']] ?? e($c['status']) ?></td>
                 <td>
                     <div class="d-flex gap-1">
-                        <a aria-label="View" href="<?= \App\Core\Url::base() ?>/capa/<?= $c['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/capa/<?= $c['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('capas','edit') && !in_array($c['status'],['closed','void'])): ?>
-                        <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/capa/<?= $c['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/capa/<?= $c['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
                         <?php endif; ?>
-                        <?php if (hasAccess('capas','delete') && $c['status'] !== 'void'): ?>
-                        <?php $moduleSlug='capas'; $recordId=(int)$c['id']; $recordLabel=$c['capa_number']; require __DIR__.'/../partials/void_button.php'; ?>
+                        <?php if (hasAccess('capas','void') && $c['status'] !== 'void'): ?>
+                        <?php $moduleSlug='capas'; $recordId=(int)$c['id']; $recordLabel=$c['capa_number']; $voidButtonRequiredAction='void'; require __DIR__.'/../partials/void_button.php'; unset($voidButtonRequiredAction); ?>
                         <?php endif; ?>
                     </div>
                 </td>

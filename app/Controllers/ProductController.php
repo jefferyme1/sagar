@@ -5,6 +5,7 @@ use App\Core\Controller;
 use App\Core\Database;
 use App\Core\Session;
 use App\Models\Product;
+use App\Services\Gs1Parser;
 
 class ProductController extends Controller
 {
@@ -108,6 +109,13 @@ class ProductController extends Controller
             'min_temp_celsius' => '', 'max_temp_celsius' => '',
             'status' => 'active', 'last_batch_number' => '', 'last_expiry_date' => '',
         ];
+        // Prefill barcode/GTIN when arriving from pack-scan “create/link product” link.
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $preBarcode = trim((string)($_GET['barcode'] ?? ''));
+            if ($preBarcode !== '') {
+                $d['barcode'] = $preBarcode;
+            }
+        }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
@@ -122,6 +130,10 @@ class ProductController extends Controller
             if (!$d['category']) $errors['category'] = 'Category is required.';
             if ($d['sku'] !== '' && $model->skuExists($d['sku'])) {
                 $errors['sku'] = 'SKU already exists.';
+            }
+            $d['barcode'] = $this->normalizeProductBarcode((string)($d['barcode'] ?? ''));
+            if ($d['barcode'] !== '' && $model->barcodeExists($d['barcode'])) {
+                $errors['barcode'] = 'Barcode already exists on another product.';
             }
             if (!isset(Product::CREATE_STATUSES[$d['status'] ?? ''])) {
                 $errors['status'] = 'New products must start as Active or Inactive.';
@@ -196,6 +208,10 @@ class ProductController extends Controller
             if (!$d['name']) $errors['name'] = 'Product name required.';
             if ($d['sku'] !== '' && $d['sku'] !== $prod['sku'] && $model->skuExists($d['sku'], $id)) {
                 $errors['sku'] = 'SKU already in use.';
+            }
+            $d['barcode'] = $this->normalizeProductBarcode((string)($d['barcode'] ?? ''));
+            if ($d['barcode'] !== '' && $model->barcodeExists($d['barcode'], $id)) {
+                $errors['barcode'] = 'Barcode already exists on another product.';
             }
             $packErr = Product::validatePackSize($d['pack_size'] ?? '');
             if ($packErr !== null) {
@@ -337,5 +353,19 @@ class ProductController extends Controller
         if (!$sp || ($sp['status'] ?? '') !== 'active') {
             $errors['storage_profile_id'] = 'Select an active storage profile.';
         }
+    }
+
+    /** Normalise EAN/GTIN barcodes; leave non-numeric codes unchanged. */
+    private function normalizeProductBarcode(string $barcode): string
+    {
+        $barcode = trim($barcode);
+        if ($barcode === '') {
+            return '';
+        }
+        $digits = preg_replace('/\D+/', '', $barcode) ?? '';
+        if ($digits !== '' && strlen($digits) >= 8 && strlen($digits) <= 14) {
+            return Gs1Parser::normalizeGtin($digits);
+        }
+        return $barcode;
     }
 }

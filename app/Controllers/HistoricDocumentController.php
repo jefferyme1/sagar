@@ -21,13 +21,6 @@ class HistoricDocumentController extends Controller
         $q = trim((string)($_GET['q'] ?? ''));
         $type = trim((string)($_GET['document_type'] ?? ''));
         $batch = trim((string)($_GET['batch'] ?? ''));
-        // Default to sidebar site; explicit site_id=all for multi-site (permission checked).
-        $siteFilter = \App\Helpers\Auth::resolveListSiteFilter(
-            array_key_exists('site_id', $_GET) ? (string)$_GET['site_id'] : null
-        );
-        if ($siteFilter['denied'] && $siteFilter['message']) {
-            Session::flash('flash_error', $siteFilter['message']);
-        }
         $this->render('historic_documents/index', [
             'pageTitle' => 'Historic Documents',
             'breadcrumb' => [['label' => 'Historic Documents']],
@@ -35,14 +28,11 @@ class HistoricDocumentController extends Controller
                 'q' => $q,
                 'document_type' => $type,
                 'batch' => $batch,
-                'site_id' => $siteFilter['site_id'],
-                'all_sites' => $siteFilter['all_sites'],
+                'site_id' => ($_GET['site_id'] ?? '') !== '' ? (int)$_GET['site_id'] : null,
             ]),
             'q' => $q,
             'documentType' => $type,
             'batch' => $batch,
-            'siteId' => $siteFilter['filter_value'],
-            'canListAllSites' => \App\Helpers\Auth::canListAllSites(),
             'types' => HistoricDocument::DOCUMENT_TYPES,
             'sites' => $this->sites(),
         ]);
@@ -50,13 +40,7 @@ class HistoricDocumentController extends Controller
 
     public function addAction(): void
     {
-        $this->form(null);
-    }
-
-    public function editAction(): void
-    {
-        $id = (int)($_GET['id'] ?? 0);
-        $this->form($id);
+        $this->form();
     }
 
     public function viewAction(): void
@@ -108,72 +92,25 @@ class HistoricDocumentController extends Controller
         ]);
     }
 
-    private function form(?int $editId): void
+    private function form(): void
     {
-        $isEdit = $editId !== null && $editId > 0;
-        $this->requireAccess('historic_documents', $isEdit ? 'edit' : 'create');
+        $this->requireAccess('historic_documents', 'create');
         $m = new HistoricDocument();
         $errors = [];
-        $primarySite = \App\Helpers\Auth::primarySiteId();
-        $existing = null;
-        $existingFileUrl = '';
-
         $d = [
-            'document_type' => '',
+            'document_type' => 'supplier_invoice',
             'title' => '',
             'reference_number' => '',
-            'gross_amount' => '',
             'document_date' => date('Y-m-d'),
-            'party_type' => 'none',
+            'party_type' => 'supplier',
             'party_id' => '',
             'party_name' => '',
-            'site_id' => $primarySite ? (string)$primarySite : '',
+            'site_id' => '',
             'retention_class' => '5y',
             'summary' => '',
             'source_note' => 'Loaded from paper / offline archive into Historic Document Register.',
         ];
-        $lines = [['product_id' => '', 'product_name' => '', 'batch_number' => '', 'expiry_date' => '', 'quantity' => '', 'unit' => 'pack', 'notes' => '']];
-
-        if ($isEdit) {
-            $existing = $m->find($editId);
-            if (!$existing || ($existing['status'] ?? '') !== 'active') {
-                Session::flash('flash_error', 'Document not found or cannot be edited (voided).');
-                $this->redirect('historic_documents');
-            }
-            $this->assertSite($existing);
-            $d = [
-                'document_type' => (string)($existing['document_type'] ?? ''),
-                'title' => (string)($existing['title'] ?? ''),
-                'reference_number' => (string)($existing['reference_number'] ?? ''),
-                'gross_amount' => isset($existing['gross_amount']) && $existing['gross_amount'] !== null
-                    ? (string)$existing['gross_amount'] : '',
-                'document_date' => (string)($existing['document_date'] ?? date('Y-m-d')),
-                'party_type' => (string)($existing['party_type'] ?? 'none'),
-                'party_id' => $existing['party_id'] !== null && $existing['party_id'] !== ''
-                    ? (string)(int)$existing['party_id'] : '',
-                'party_name' => (string)($existing['party_name'] ?? ''),
-                'site_id' => $existing['site_id'] !== null && $existing['site_id'] !== ''
-                    ? (string)(int)$existing['site_id'] : ($primarySite ? (string)$primarySite : ''),
-                'retention_class' => (string)($existing['retention_class'] ?? '5y'),
-                'summary' => (string)($existing['summary'] ?? ''),
-                'source_note' => (string)($existing['source_note'] ?? ''),
-            ];
-            $loadedLines = $m->lines($editId);
-            if ($loadedLines !== []) {
-                $lines = array_map(static function ($ln) {
-                    return [
-                        'product_id' => $ln['product_id'] ?? '',
-                        'product_name' => $ln['product_name'] ?? '',
-                        'batch_number' => $ln['batch_number'] ?? '',
-                        'expiry_date' => $ln['expiry_date'] ?? '',
-                        'quantity' => $ln['quantity'] ?? '',
-                        'unit' => $ln['unit'] ?? 'pack',
-                        'notes' => $ln['notes'] ?? '',
-                    ];
-                }, $loadedLines);
-            }
-            $existingFileUrl = !empty($existing['file_path']) ? fileUrl($existing['file_path']) : '';
-        }
+        $lines = [['product_id' => '', 'product_name' => '', 'batch_number' => '', 'expiry_date' => '', 'quantity' => '', 'unit' => '', 'notes' => '']];
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
@@ -184,52 +121,17 @@ class HistoricDocumentController extends Controller
             }
             $lines = $this->parseLinesPost();
 
-            $partyType = (string)($d['party_type'] ?? 'none');
-            if ($partyType === 'supplier' && !empty($_POST['party_id_supplier'])) {
-                $d['party_id'] = (string)(int)$_POST['party_id_supplier'];
-            } elseif ($partyType === 'customer' && !empty($_POST['party_id_customer'])) {
-                $d['party_id'] = (string)(int)$_POST['party_id_customer'];
-            }
-            if (($d['party_name'] ?? '') === '' && !empty($d['party_id'])) {
-                $pid = (int)$d['party_id'];
-                if ($partyType === 'supplier') {
-                    foreach ($this->parties('suppliers') as $s) {
-                        if ((int)$s['id'] === $pid) {
-                            $d['party_name'] = $s['name'];
-                            break;
-                        }
-                    }
-                } elseif ($partyType === 'customer') {
-                    foreach ($this->parties('customers') as $c) {
-                        if ((int)$c['id'] === $pid) {
-                            $d['party_name'] = $c['name'];
-                            break;
-                        }
-                    }
-                }
-            }
-
             if ($d['title'] === '') {
-                $typeLabel = HistoricDocument::DOCUMENT_TYPES[$d['document_type']] ?? $d['document_type'];
-                $partyBit = $d['party_name'] !== '' ? $d['party_name'] : 'No party';
-                $refBit = $d['reference_number'] !== '' ? $d['reference_number'] : ($d['document_date'] ?: date('Y-m-d'));
-                $d['title'] = trim($typeLabel . ' — ' . $partyBit . ' — ' . $refBit);
+                $errors['title'] = 'Title is required.';
             }
             if ($d['document_date'] === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $d['document_date'])) {
                 $errors['document_date'] = 'Document date (YYYY-MM-DD) is required — use the real-world date.';
             }
-            if ($d['document_type'] === '' || !isset(HistoricDocument::DOCUMENT_TYPES[$d['document_type']])) {
-                $errors['document_type'] = 'Please choose a document type.';
+            if (!isset(HistoricDocument::DOCUMENT_TYPES[$d['document_type']])) {
+                $errors['document_type'] = 'Invalid document type.';
             }
             if (!isset(HistoricDocument::RETENTION_CLASSES[$d['retention_class']])) {
                 $errors['retention_class'] = 'Invalid retention class.';
-            }
-            if (in_array($d['document_type'], ['supplier_invoice', 'customer_invoice'], true)
-                && ($d['party_type'] === 'none' || ($d['party_name'] === '' && empty($d['party_id'])))) {
-                $errors['party_type'] = 'For invoices, choose Supplier or Customer and select (or type) the name.';
-            }
-            if (!$d['site_id'] && $primarySite) {
-                $d['site_id'] = (string)$primarySite;
             }
             if (HistoricDocument::supportsBatchLines($d['document_type'])) {
                 $validLines = array_filter($lines, static function ($ln) {
@@ -242,9 +144,14 @@ class HistoricDocumentController extends Controller
                 }
             }
 
-            $uploadMeta = [];
-            $hasNewFile = !empty($_FILES['document_file']['name']);
-            if ($hasNewFile) {
+            $uploadMeta = [
+                'file_path' => null,
+                'original_filename' => null,
+                'mime_type' => null,
+                'sha256' => null,
+                'file_size' => null,
+            ];
+            if (!empty($_FILES['document_file']['name'])) {
                 $up = UploadHelper::store('document_file', 'historic_documents', [
                     'allowed_extensions' => array_merge(UploadHelper::DOCUMENT_EXTENSIONS, UploadHelper::IMAGE_EXTENSIONS),
                     'prefix' => 'HIST',
@@ -261,59 +168,12 @@ class HistoricDocumentController extends Controller
                         'file_size' => $up['size'] ?? null,
                     ];
                 }
-            } elseif (!$isEdit) {
+            } else {
                 $errors['document_file'] = 'Attach the PDF/scan of the original document.';
             }
 
             if ($errors === []) {
-                $userId = (int)Session::get('user_id');
-                if ($isEdit) {
-                    $ok = $m->update($editId, array_merge($d, $uploadMeta), $lines, $userId);
-                    if (!$ok) {
-                        Session::flash('flash_error', 'Could not update (document may be voided).');
-                        $this->redirect('historic_document_view', ['id' => $editId]);
-                    }
-                    if ($uploadMeta !== []) {
-                        try {
-                            $ext = strtolower(pathinfo((string)$uploadMeta['original_filename'], PATHINFO_EXTENSION));
-                            (new \App\Models\EvidenceAttachment())->create([
-                                'title' => $d['title'] . ' (replaced file)',
-                                'record_type' => 'historic_document',
-                                'record_id' => $editId,
-                                'site_id' => $d['site_id'] !== '' ? (int)$d['site_id'] : null,
-                                'category' => 'evidence',
-                                'file_path' => $uploadMeta['file_path'],
-                                'original_filename' => $uploadMeta['original_filename'],
-                                'file_size' => $uploadMeta['file_size'] ?? 0,
-                                'file_extension' => $ext,
-                                'mime_type' => $uploadMeta['mime_type'],
-                                'sha256' => $uploadMeta['sha256'],
-                                'notes' => 'Historic register — file replaced on edit',
-                                'status' => 'active',
-                            ], $userId);
-                        } catch (\Throwable $e) {
-                            error_log('[historic_documents] evidence row on edit: ' . $e->getMessage());
-                        }
-                    }
-                    AuditService::record('UPDATE', 'Historic Documents', 'Corrected historic document ' . ($existing['document_number'] ?? $editId), [
-                        'severity' => 'info',
-                        'record_type' => 'historic_document',
-                        'record_id' => $editId,
-                        'retention_flag' => 1,
-                        'new_values' => [
-                            'document_type' => $d['document_type'],
-                            'document_date' => $d['document_date'],
-                            'party_name' => $d['party_name'],
-                            'gross_amount' => $d['gross_amount'],
-                            'file_replaced' => $uploadMeta !== [],
-                            'lines' => count($lines),
-                        ],
-                    ]);
-                    Session::flash('flash_success', 'Historic document updated.');
-                    $this->redirect('historic_document_view', ['id' => $editId]);
-                }
-
-                $id = $m->create(array_merge($d, $uploadMeta), $lines, $userId);
+                $id = $m->create(array_merge($d, $uploadMeta), $lines, (int)Session::get('user_id'));
                 try {
                     $ext = strtolower(pathinfo((string)$uploadMeta['original_filename'], PATHINFO_EXTENSION));
                     (new \App\Models\EvidenceAttachment())->create([
@@ -330,7 +190,7 @@ class HistoricDocumentController extends Controller
                         'sha256' => $uploadMeta['sha256'],
                         'notes' => 'Historic register — business date ' . $d['document_date'],
                         'status' => 'active',
-                    ], $userId);
+                    ], (int)Session::get('user_id'));
                 } catch (\Throwable $e) {
                     error_log('[historic_documents] evidence row: ' . $e->getMessage());
                 }
@@ -351,22 +211,15 @@ class HistoricDocumentController extends Controller
             }
         }
 
-        $docLabel = $isEdit
-            ? ('Edit ' . ($existing['document_number'] ?? 'document'))
-            : 'Add historic document';
         $this->render('historic_documents/form', [
-            'pageTitle' => $docLabel,
+            'pageTitle' => 'Add historic document',
             'breadcrumb' => [
                 ['label' => 'Historic Documents', 'url' => \App\Core\Url::to('historic_documents')],
-                ['label' => $isEdit ? 'Edit' : 'Add'],
+                ['label' => 'Add'],
             ],
             'd' => $d,
             'lines' => $lines,
             'errors' => $errors,
-            'isEdit' => $isEdit,
-            'editId' => $editId,
-            'existingFileUrl' => $existingFileUrl,
-            'existingFilename' => $existing['original_filename'] ?? '',
             'types' => HistoricDocument::DOCUMENT_TYPES,
             'batchTypes' => HistoricDocument::BATCH_TYPES,
             'retention' => HistoricDocument::RETENTION_CLASSES,
@@ -405,7 +258,7 @@ class HistoricDocumentController extends Controller
     {
         $siteId = isset($row['site_id']) && $row['site_id'] !== '' && $row['site_id'] !== null
             ? (int)$row['site_id'] : null;
-        if (!\App\Helpers\Auth::canAccessSite($siteId)) {
+        if ($siteId && !\App\Helpers\Auth::canAccessSite($siteId)) {
             Session::flash('flash_error', 'Site access denied for this historic document.');
             $this->redirect('historic_documents');
         }
@@ -414,21 +267,9 @@ class HistoricDocumentController extends Controller
     private function sites(): array
     {
         try {
-            if (\App\Helpers\Auth::isSiteUnscoped()) {
-                return Database::connection()->query(
-                    "SELECT id, site_name FROM site_profiles WHERE COALESCE(status,'active')='active' ORDER BY site_name"
-                )->fetchAll(\PDO::FETCH_ASSOC) ?: [];
-            }
-            $ids = \App\Helpers\Auth::userSiteIds();
-            if ($ids === []) {
-                return [];
-            }
-            $ph = implode(',', array_fill(0, count($ids), '?'));
-            $stmt = Database::connection()->prepare(
-                "SELECT id, site_name FROM site_profiles WHERE id IN ({$ph}) AND COALESCE(status,'active')='active' ORDER BY site_name"
-            );
-            $stmt->execute($ids);
-            return $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+            return Database::connection()->query(
+                "SELECT id, site_name FROM site_profiles WHERE COALESCE(status,'active')='active' ORDER BY site_name"
+            )->fetchAll(\PDO::FETCH_ASSOC) ?: [];
         } catch (\Throwable $e) {
             return [];
         }

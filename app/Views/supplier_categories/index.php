@@ -100,7 +100,7 @@
                     <td>
                         <div class="d-flex gap-1 flex-wrap">
                             <?php if (($cat['status'] ?? '') !== 'void'): ?>
-                            <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/supplier-category?edit=<?= $cat['id'] ?>"
+                            <a href="<?= \App\Core\Url::base() ?>/supplier-category?edit=<?= $cat['id'] ?>"
                                class="btn btn-sm btn-outline-secondary" title="Edit">
                                 <i class="bi bi-pencil"></i>
                             </a>
@@ -123,7 +123,7 @@
                                 <input type="hidden" name="_action" value="void">
                                 <input type="hidden" name="void_id" value="<?= (int)$cat['id'] ?>">
                                 <input type="hidden" name="void_reason" value="">
-                                <button aria-label="Void (retain category)" type="submit" class="btn btn-sm btn-outline-warning" title="Void (retain category)">
+                                <button type="submit" class="btn btn-sm btn-outline-warning" title="Void (retain category)">
                                     <i class="bi bi-slash-circle"></i>
                                 </button>
                             </form>

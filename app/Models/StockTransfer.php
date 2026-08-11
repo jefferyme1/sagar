@@ -80,7 +80,7 @@ class StockTransfer extends Model
              FROM stock_batches sb
              LEFT JOIN products p ON p.id=sb.product_id
              LEFT JOIN site_profiles sp ON sp.id=sb.site_id
-             WHERE sb.quantity_available>0 AND sb.status = 'available'
+             WHERE sb.quantity_available>0 AND sb.status IN ('available','quarantined')
              ORDER BY p.name,sb.expiry_date"
         )->fetchAll();
     }
@@ -341,7 +341,13 @@ class StockTransfer extends Model
 
     private function assertBatchEligibleForTransfer(array $batch, float $qty): void
     {
-        \App\Models\StockBatch::assertOutboundSaleable($batch, 'be transferred');
+        $status = (string)($batch['status'] ?? '');
+        if ($status !== 'available') {
+            throw new \RuntimeException("Only available stock may be transferred (current status: {$status}).");
+        }
+        if (!empty($batch['expiry_date']) && $batch['expiry_date'] < date('Y-m-d')) {
+            throw new \RuntimeException('Cannot transfer an expired batch.');
+        }
         if ($qty > ((float)$batch['quantity_available'] + 0.0001)) {
             throw new \RuntimeException('Insufficient quantity on source batch (available ' . number_format((float)$batch['quantity_available'], 2) . ').');
         }

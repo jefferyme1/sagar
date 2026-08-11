@@ -45,7 +45,14 @@ function cciDate($d)
           <td class="text-nowrap">
             <a class="btn btn-sm btn-outline-primary" href="<?= \App\Core\Url::base() ?>/cold-chain-import/<?= (int)$i['id'] ?>">View</a>
             <?php if (($i['status'] ?? '') !== 'void'): ?>
-              <?php $moduleSlug = 'cold_chain_imports'; $recordId = (int)$i['id']; $recordLabel = $i['import_number']; require __DIR__ . '/../partials/void_button.php'; ?>
+              <?php
+              $moduleSlug = 'cold_chain_imports';
+              $recordId = (int)$i['id'];
+              $recordLabel = $i['import_number'];
+              $voidButtonRequiredAction = 'void';
+              require __DIR__ . '/../partials/void_button.php';
+              unset($voidButtonRequiredAction);
+              ?>
             <?php endif; ?>
           </td>
         </tr>

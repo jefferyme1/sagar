@@ -7,7 +7,6 @@ use App\Core\Session;
 use App\Helpers\PaymentTermHelper;
 use App\Helpers\UploadHelper;
 use App\Models\PurchaseRequest;
-use App\Models\Supplier;
 
 /**
  * PurchaseRequestController - GDP Internal Purchase Request / Internal PO
@@ -137,8 +136,7 @@ class PurchaseRequestController extends Controller
             foreach ($suppliers as $supplier) {
                 if ((int)$supplier['id'] === $d['supplier_id']) {
                     $d['payment_terms_code'] = $supplier['default_payment_terms_code'] ?? 'net_30';
-                    $party = (new Supplier())->find((int)$d['supplier_id']) ?: $supplier;
-                    PaymentTermHelper::apply($d, 'order_date', 'payment_due_date', 'net_30', $party);
+                    PaymentTermHelper::apply($d, 'order_date', 'payment_due_date', 'net_30');
                     break;
                 }
             }
@@ -156,8 +154,7 @@ class PurchaseRequestController extends Controller
             $d['supplier_id'] = (int)$d['supplier_id'];
             $d['site_id'] = (int)$d['site_id'];
             $d['sales_order_id'] = (int)($d['sales_order_id'] ?: ($_GET['sales_order_id'] ?? 0));
-            $party = $d['supplier_id'] ? ((new Supplier())->find($d['supplier_id']) ?: []) : [];
-            PaymentTermHelper::apply($d, 'order_date', 'payment_due_date', 'net_30', $party);
+            PaymentTermHelper::apply($d, 'order_date', 'payment_due_date', 'net_30');
 
             // File uploads
             $confFile = $this->handleUpload('supplier_confirmation_file', $errors);
@@ -196,15 +193,6 @@ class PurchaseRequestController extends Controller
                 try {
                     $requestId = $model->create($d, $this->transformItemsForModel($postedItems), (int)Session::get('user_id'));
                     $requestNumber = $db->query("SELECT request_number FROM purchase_requests WHERE id = {$requestId}")->fetchColumn();
-                    \App\Services\TradeCaseLinker::linkDocument(
-                        'purchase_requests',
-                        (int)$requestId,
-                        'purchase_request',
-                        (int)($d['sales_order_id'] ?? 0) ?: null,
-                        null,
-                        'supporting',
-                        (int)Session::get('user_id')
-                    );
                     $this->logActivity('CREATE', 'Purchase Requests', "Created Purchase Request {$requestNumber} (ID {$requestId})", [
                         'record_id' => $requestId, 'record_type' => 'purchase_request', 'new_values' => $d, 'retention_flag' => 1,
                     ]);
@@ -269,8 +257,7 @@ class PurchaseRequestController extends Controller
             }
             $d['supplier_id'] = (int)$d['supplier_id'];
             $d['site_id'] = (int)$d['site_id'];
-            $party = $d['supplier_id'] ? ((new Supplier())->find($d['supplier_id']) ?: []) : [];
-            PaymentTermHelper::apply($d, 'order_date', 'payment_due_date', 'net_30', $party);
+            PaymentTermHelper::apply($d, 'order_date', 'payment_due_date', 'net_30');
 
             $confFile = $this->handleUpload('supplier_confirmation_file', $errors);
             if ($confFile) {
@@ -318,15 +305,6 @@ class PurchaseRequestController extends Controller
             if (empty($errors)) {
                 try {
                     $model->update($id, $d, $this->transformItemsForModel($postedItems));
-                    \App\Services\TradeCaseLinker::linkDocument(
-                        'purchase_requests',
-                        (int)$id,
-                        'purchase_request',
-                        (int)($d['sales_order_id'] ?? 0) ?: null,
-                        null,
-                        'supporting',
-                        (int)Session::get('user_id')
-                    );
                     $this->logActivity('UPDATE', 'Purchase Requests', "Updated Purchase Request {$pr['request_number']} (ID {$id})", [
                         'record_id' => $id, 'record_type' => 'purchase_request', 'old_values' => $pr, 'new_values' => $d, 'retention_flag' => 1,
                     ]);

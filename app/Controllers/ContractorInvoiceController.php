@@ -65,7 +65,7 @@ class ContractorInvoiceController extends Controller
 
   if($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['void_id'])){
    $this->verifyCsrf();
-   $this->requireAccess('contractor_invoices','edit');
+   $this->requireAccess('contractor_invoices','void');
    $reason=trim((string)($_POST['void_reason']??''));
    $result=$m->void($id,$reason);
    if($result['ok']){

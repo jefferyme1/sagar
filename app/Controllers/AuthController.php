@@ -39,21 +39,16 @@ class AuthController extends Controller
 
                 if ($user && password_verify($password, $user['password'])) {
                     \App\Services\LoginThrottleService::clear($email, $ip);
-                    if (false) {
-                        // MFA challenge and forced enrolment intentionally disabled
-                        // for this deployment (per client request). Users sign in
-                        // directly to the dashboard.
-                        if (MfaService::userRequiresMfa($user) && MfaService::userHasMfa($user)) {
-                            Session::regenerate();
-                            Session::set('mfa_pending_user_id', (int)$user['id']);
-                            Session::set('mfa_pending_email', (string)$user['email']);
-                            Session::set('_last_activity_at', time());
-                            $this->redirect('mfa_challenge');
-                        }
-                        if (MfaService::userRequiresMfa($user) && !MfaService::userHasMfa($user)) {
-                            // Forced role without enrollment — complete password login then force enroll.
-                            $this->completeLogin($user, true);
-                        }
+                    if (MfaService::userRequiresMfa($user) && MfaService::userHasMfa($user)) {
+                        Session::regenerate();
+                        Session::set('mfa_pending_user_id', (int)$user['id']);
+                        Session::set('mfa_pending_email', (string)$user['email']);
+                        Session::set('_last_activity_at', time());
+                        $this->redirect('mfa_challenge');
+                    }
+                    if (MfaService::userRequiresMfa($user) && !MfaService::userHasMfa($user)) {
+                        // Forced role without enrollment — complete password login then force enroll.
+                        $this->completeLogin($user, true);
                     }
                     $this->completeLogin($user, false);
                 } else {
@@ -126,13 +121,26 @@ class AuthController extends Controller
         Session::set('user_role', $user['role']);
         Session::set('_last_activity_at', time());
         Session::set('_session_started_at', time());
-        // Forced password change & MFA enrolment are disabled for this deployment.
-        // Session flags are still cleared so nothing downstream redirects.
-        Session::set('must_change_password', 0);
-        Session::set('must_enroll_mfa', 0);
+        $mustChange = !empty($user['must_change_password']);
+        Session::set('must_change_password', $mustChange ? 1 : 0);
+        // Never sticky-force MFA when framework is optional (local/dev).
+        if ($forceMfaEnroll && !MfaService::frameworkOptional()) {
+            Session::set('must_enroll_mfa', 1);
+        } else {
+            Session::set('must_enroll_mfa', 0);
+            $forceMfaEnroll = false;
+        }
         \App\Helpers\Auth::refreshSiteSession((int)$user['id']);
         $this->csrfToken();
         $this->logActivity('LOGIN', 'Auth', 'User logged in successfully', ['severity' => 'info']);
+        if ($mustChange) {
+            Session::flash('flash_error', 'For GDP security you must change the default password before using the portal.');
+            $this->redirect('profile');
+        }
+        if ($forceMfaEnroll) {
+            Session::flash('flash_error', 'MFA enrollment is required for your role before continuing.');
+            $this->redirect('profile');
+        }
         $this->redirect('dashboard');
     }
 
@@ -159,47 +167,12 @@ class AuthController extends Controller
         } else {
             Session::flash('flash_error', 'You are not assigned to that site.');
         }
-        $back = $this->normalizeReturnPath(trim((string)($_POST['return_to'] ?? '')));
-        if ($back !== null) {
+        $back = trim($_POST['return_to'] ?? '');
+        // Safe relative path only — no open redirects / scheme-relative URLs.
+        if ($back !== '' && str_starts_with($back, '/') && !str_starts_with($back, '//') && !str_contains($back, '://')) {
             header('Location: ' . \App\Core\Url::base() . $back);
             exit;
         }
         $this->redirect('dashboard');
-    }
-
-    /**
-     * App-relative path only. Strips Url::base() if the client double-sent it,
-     * and drops site_id from the query so lists re-default to the new primary site.
-     */
-    private function normalizeReturnPath(string $back): ?string
-    {
-        if ($back === '' || !str_starts_with($back, '/') || str_starts_with($back, '//') || str_contains($back, '://')) {
-            return null;
-        }
-        $base = \App\Core\Url::base();
-        if ($base !== '') {
-            if ($back === $base) {
-                $back = '/';
-            } elseif (str_starts_with($back, $base . '/')) {
-                $back = substr($back, strlen($base)) ?: '/';
-            }
-        }
-        $parts = parse_url($back);
-        if ($parts === false) {
-            return null;
-        }
-        $path = $parts['path'] ?? '/';
-        if ($path === '') {
-            $path = '/';
-        }
-        $query = [];
-        if (!empty($parts['query'])) {
-            parse_str($parts['query'], $query);
-            unset($query['site_id']); // re-default list filters to new sidebar site
-        }
-        if ($query === []) {
-            return $path;
-        }
-        return $path . '?' . http_build_query($query);
     }
 }

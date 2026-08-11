@@ -2,7 +2,7 @@
 use App\Models\AccountsFinance;
 function dateAC($d){return (!$d||$d==='0000-00-00')?'—':e(date('d/m/Y',strtotime($d)));}
 $canEdit = hasAccess('accounts_finance', 'edit');
-$canDelete = hasAccess('accounts_finance', 'delete');
+$canVoid = hasAccess('accounts_finance', 'void');
 $statusBadge = static function (string $s): string {
     return match ($s) {
         'open' => 'primary',
@@ -26,7 +26,7 @@ $statusBadge = static function (string $s): string {
     <thead>
       <tr>
         <th>Date</th><th>Party</th><th>Subject</th><th>Notes</th><th>Status</th><th>By</th>
-        <?php if ($canEdit || $canDelete): ?><th></th><?php endif; ?>
+        <?php if ($canEdit || $canVoid): ?><th></th><?php endif; ?>
       </tr>
     </thead>
     <tbody>
@@ -42,7 +42,7 @@ $statusBadge = static function (string $s): string {
           </span>
         </td>
         <td><?= e($r['created_by_name']?:'—') ?></td>
-        <?php if ($canEdit || $canDelete): ?>
+        <?php if ($canEdit || $canVoid): ?>
         <td class="text-nowrap">
           <?php if ($canEdit): foreach (AccountsFinance::COMM_TRANSITIONS[$r['status']] ?? [] as $to): ?>
           <form method="POST" class="d-inline"><?php csrfField(); ?>
@@ -51,8 +51,15 @@ $statusBadge = static function (string $s): string {
             <button class="btn btn-sm btn-outline-primary" type="submit">→ <?= e(AccountsFinance::COMM_STATUSES[$to] ?? $to) ?></button>
           </form>
           <?php endforeach; endif; ?>
-          <?php if ($canDelete && ($r['status'] ?? '') !== 'void'): ?>
-            <?php $moduleSlug = 'accounts_finance'; $recordId = (int)$r['id']; $recordLabel = $r['subject']; require __DIR__ . '/../partials/void_button.php'; ?>
+          <?php if ($canVoid && ($r['status'] ?? '') !== 'void'): ?>
+            <?php
+            $moduleSlug = 'accounts_finance';
+            $recordId = (int)$r['id'];
+            $recordLabel = $r['subject'];
+            $voidButtonRequiredAction = 'void';
+            require __DIR__ . '/../partials/void_button.php';
+            unset($voidButtonRequiredAction);
+            ?>
           <?php endif; ?>
         </td>
         <?php endif; ?>

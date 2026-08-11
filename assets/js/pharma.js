@@ -56,10 +56,8 @@
     PharmaUI.paymentTerms.init();
     PharmaUI.lineItems.init();
     PharmaUI.lookupPicker.init();
-    PharmaUI.liveSuggest.init();
-    PharmaUI.searchableSelect.init();
+    PharmaUI.packScan.init();
     PharmaUI.topbarNav.init();
-    PharmaUI.smartAttachment.init();
     PharmaUI.processFlashMessages();
   };
 
@@ -1388,376 +1386,167 @@
   };
 
   /* ============================================================
-     27e. Live suggest on list/filter search boxes (type → pick)
-     Auto-wires .filter-bar input[name=q]; also [data-live-suggest]
+     Pack scan (GS1 Data Matrix / barcode) → fill batch create form
+     Usage: #packScanInput[data-pack-scan] on New Batch
      ============================================================ */
-  PharmaUI.liveSuggest = {
-    PATH_MAP: [
-      { re: /\/customer(?:\/|$|\?)/i, type: 'customer', goto: '/customer/' },
-      { re: /\/supplier(?:\/|$|\?)/i, type: 'supplier', goto: '/supplier/' },
-      { re: /\/product(?:\/|$|\?)/i, type: 'product', goto: '/product/' },
-      { re: /\/stock-batch(?:\/|$|\?)/i, type: 'batch', goto: '/stock-batch/' },
-      { re: /\/qualification(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/sales-order(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/purchase-(?:order|request)(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/goods-receiv(?:e|ing)(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/dispatch(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/deliver(?:y|ies)(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/invoice(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/contract(?:\/|$|\?)/i, type: 'supplier', goto: '/supplier/', mode: 'fill' },
-      { re: /\/recall(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/sop(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/capa(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/deviation(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/audit(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/historic-document(?:\/|$|\?)/i, type: null, useSearch: true },
-      { re: /\/search(?:\/|$|\?)/i, type: null, useSearch: true },
-    ],
-
+  PharmaUI.packScan = {
     init: function () {
+      var input = document.querySelector('[data-pack-scan]');
+      if (!input) return;
       var self = this;
       self.baseUrl = (document.body.getAttribute('data-app-base') || '').replace(/\/$/, '');
-      document.querySelectorAll('[data-live-suggest], [data-live-suggest-url]').forEach(function (el) {
-        self.bind(el, self.cfgFromEl(el));
-      });
-      document.querySelectorAll('.filter-bar input[name="q"], .portal-ui-filter-bar input[name="q"], input.filter-live-suggest').forEach(function (el) {
-        if (el.closest('[data-lookup-picker]')) return;
-        self.bind(el, self.cfgFromEl(el) || self.inferFromForm(el));
-      });
-    },
-
-    cfgFromEl: function (el) {
-      var type = el.getAttribute('data-live-suggest') || '';
-      var url = el.getAttribute('data-live-suggest-url') || '';
-      if (!type && !url) return null;
-      return {
-        type: type || null,
-        suggestUrl: url || null,
-        useSearch: !type && !url ? false : (!type && !!url),
-        goto: el.getAttribute('data-goto-base') || '',
-        mode: el.getAttribute('data-suggest-mode') || (el.getAttribute('data-goto-base') ? 'goto' : 'fill'),
-      };
-    },
-
-    inferFromForm: function (el) {
-      var form = el.closest('form');
-      var action = ((form && form.getAttribute('action')) || window.location.pathname || '').replace(this.baseUrl, '');
-      for (var i = 0; i < this.PATH_MAP.length; i++) {
-        var m = this.PATH_MAP[i];
-        if (m.re.test(action)) {
-          return {
-            type: m.type || null,
-            useSearch: !!m.useSearch,
-            goto: m.goto || '',
-            mode: m.mode || (m.goto ? 'goto' : (m.useSearch ? 'goto' : 'fill')),
-          };
-        }
-      }
-      return { type: null, useSearch: true, goto: '', mode: 'goto' };
-    },
-
-    bind: function (input, cfg) {
-      if (!input || !cfg || input.dataset.liveSuggestBound === '1') return;
-      input.dataset.liveSuggestBound = '1';
-      input.setAttribute('autocomplete', 'off');
-      input.setAttribute('role', 'combobox');
-      input.setAttribute('aria-autocomplete', 'list');
-
-      var self = this;
-      var wrap = input.closest('.input-group') || input.parentElement;
-      if (wrap && !wrap.classList.contains('position-relative')) {
-        wrap.classList.add('position-relative', 'live-suggest-wrap');
-      }
-      var dropdown = document.createElement('div');
-      dropdown.className = 'live-suggest-dropdown product-picker-dropdown lookup-picker-dropdown';
-      dropdown.setAttribute('role', 'listbox');
-      dropdown.hidden = true;
-      (wrap || input.parentElement).appendChild(dropdown);
-
+      var statusEl = document.getElementById('packScanStatus');
+      var cardEl = document.getElementById('packScanResultCard');
+      var hintEl = document.getElementById('packScanResultHint');
       var timer = null;
       var abortCtrl = null;
-      var items = [];
-      var active = -1;
-      var open = false;
 
-      function suggestUrl(q) {
-        if (cfg.suggestUrl) {
-          return cfg.suggestUrl + (cfg.suggestUrl.indexOf('?') >= 0 ? '&' : '?') + 'q=' + encodeURIComponent(q);
-        }
-        if (cfg.useSearch || !cfg.type) {
-          return self.baseUrl + '/search/suggest?q=' + encodeURIComponent(q);
-        }
-        return self.baseUrl + '/lookup/suggest?type=' + encodeURIComponent(cfg.type) + '&q=' + encodeURIComponent(q);
+      function setStatus(msg, tone) {
+        if (!statusEl) return;
+        statusEl.textContent = msg || '';
+        statusEl.className = 'small ' + (tone === 'ok' ? 'text-success' : (tone === 'err' ? 'text-danger' : 'text-muted'));
       }
 
-      function normalize(list) {
-        return (Array.isArray(list) ? list : []).map(function (it) {
-          if (it.label || it.id != null) {
-            return {
-              label: it.label || it.title || '',
-              sub: it.sub || it.summary || it.module_label || '',
-              id: it.id,
-              url: it.url || (cfg.goto && it.id != null ? self.baseUrl + cfg.goto + it.id : ''),
-              value: it.value != null ? it.value : it.id,
-              raw: it,
-            };
+      function setCardField(key, value) {
+        if (!cardEl) return;
+        var el = cardEl.querySelector('[data-scan-field="' + key + '"]');
+        if (el) el.textContent = value && String(value).trim() !== '' ? String(value) : '—';
+      }
+
+      function showCard(data) {
+        if (!cardEl) return;
+        cardEl.hidden = false;
+        var p = data.product || {};
+        setCardField('name', p.name || '');
+        setCardField('manufacturer', p.manufacturer || '');
+        setCardField('strength', p.strength || '');
+        var formPack = [p.form, p.pack_size].filter(Boolean).join(' · ');
+        setCardField('form_pack', formPack);
+        setCardField('batch_number', data.batch_number || '');
+        setCardField('expiry_date', data.expiry_date || '');
+        setCardField('gtin', data.gtin || p.barcode || '');
+        setCardField('sku', p.sku || '');
+        if (hintEl) {
+          if (p.id) {
+            hintEl.className = 'small mt-2 mb-0 text-success';
+            hintEl.textContent = 'Product matched from Product Master. Batch / expiry filled from pack code.';
+          } else if (data.create_product_url) {
+            hintEl.className = 'small mt-2 mb-0 text-danger';
+            hintEl.innerHTML = self.esc(data.message || 'No product for this GTIN.') +
+              ' <a href="' + self.esc(data.create_product_url) + '">Create / link product with this barcode</a>' +
+              ' (or import dm+d CSV via Data Imports).';
+          } else {
+            hintEl.className = 'small mt-2 mb-0 text-muted';
+            hintEl.textContent = data.message || '';
           }
-          return {
-            label: it.title || it.reference || '',
-            sub: (it.module_label ? it.module_label + ' · ' : '') + (it.summary || ''),
-            id: null,
-            url: it.url ? (it.url.indexOf('http') === 0 || it.url.indexOf(self.baseUrl) === 0 ? it.url : self.baseUrl + it.url) : '',
-            value: it.reference || it.title || '',
-            raw: it,
-          };
-        }).filter(function (it) { return it.label; });
+        }
       }
 
-      function close() {
-        open = false;
-        dropdown.hidden = true;
-        dropdown.innerHTML = '';
-        items = [];
-        active = -1;
-        input.setAttribute('aria-expanded', 'false');
-      }
-
-      function setActive(i) {
-        active = i;
-        dropdown.querySelectorAll('.live-suggest-option').forEach(function (el, idx) {
-          el.classList.toggle('active', idx === i);
-        });
-      }
-
-      function pick(item) {
-        if (!item) return;
-        var mode = cfg.mode || 'fill';
-        if (mode === 'goto' && item.url) {
-          window.location.href = item.url;
+      function applyResult(data) {
+        var form = input.closest('form') || document.getElementById('batchCreateForm');
+        if (!form || !data || !data.ok) {
+          setStatus((data && data.message) || 'Could not parse scan.', 'err');
+          if (cardEl) cardEl.hidden = true;
           return;
         }
-        input.value = item.label;
-        close();
-        if (mode === 'filter') {
-          var form = input.closest('form');
-          if (form) form.submit();
+        if (data.batch_number) {
+          var bn = form.querySelector('input[name="batch_number"]');
+          if (bn) bn.value = data.batch_number;
         }
+        if (data.expiry_date) {
+          var exp = form.querySelector('input[name="expiry_date"]');
+          if (exp) exp.value = data.expiry_date;
+        }
+        if (data.product && data.product.id) {
+          var prodRoot = form.querySelector('[data-lookup-picker][data-lookup-type="product"]');
+          if (prodRoot) {
+            var ph = prodRoot.querySelector('input.lookup-value-input[type="hidden"]');
+            var pi = prodRoot.querySelector('.lookup-search-input');
+            if (ph) ph.value = String(data.product.id);
+            if (pi) {
+              pi.value = data.product.label || data.product.name || '';
+              pi.dataset.selectedLabel = pi.value;
+            }
+          }
+          setStatus('Matched product + pack details', 'ok');
+        } else {
+          setStatus(data.message || 'Pack parsed; product not in master', 'err');
+        }
+        showCard(data);
       }
 
-      function render(list) {
-        items = normalize(list);
-        if (!items.length) {
-          dropdown.innerHTML = '<div class="product-picker-empty" role="status">No matches</div>';
-          dropdown.hidden = false;
-          open = true;
-          return;
+      function cleanScan(q) {
+        q = String(q || '').trim();
+        if (!q) return '';
+        // AIM prefix
+        q = q.replace(/^\][A-Za-z0-9]{2}/, '');
+        // If it looks like spaced/dashed digits only → keep digits
+        var digits = q.replace(/\D+/g, '');
+        if (/^[\d\s\-]+$/.test(q) && digits.length >= 8 && digits.length <= 14) {
+          return digits;
         }
-        dropdown.innerHTML = items.map(function (it, i) {
-          return '<button type="button" role="option" class="live-suggest-option lookup-picker-option product-picker-option' + (i === 0 ? ' active' : '') + '" data-idx="' + i + '">' +
-            '<strong>' + PharmaUI.lookupPicker.esc(it.label) + '</strong>' +
-            (it.sub ? '<span class="text-muted">' + PharmaUI.lookupPicker.esc(it.sub) + '</span>' : '') +
-            '</button>';
-        }).join('');
-        dropdown.hidden = false;
-        open = true;
-        input.setAttribute('aria-expanded', 'true');
-        setActive(0);
+        // If mixed junk but contains a clear 8–14 digit run and no GS1 AI markers, use digits
+        if (digits.length >= 8 && digits.length <= 14 && q.indexOf('(01)') === -1 && q.indexOf('01') !== 0) {
+          // only if original was mostly noise around a barcode
+          if (digits.length / Math.max(q.length, 1) >= 0.7) {
+            return digits;
+          }
+        }
+        return q.replace(/\s+/g, '');
       }
 
-      function search(q) {
+      function runScan(q) {
+        q = cleanScan(q);
+        if (!q) return;
         if (abortCtrl) abortCtrl.abort();
-        if (!q || q.length < 1) { close(); return; }
         abortCtrl = new AbortController();
-        fetch(suggestUrl(q), { signal: abortCtrl.signal, headers: { Accept: 'application/json' } })
-          .then(function (r) { return r.ok ? r.json() : []; })
-          .then(render)
-          .catch(function (err) { if (err.name !== 'AbortError') close(); });
+        setStatus('Parsing… (' + (q.length > 40 ? q.slice(0, 40) + '…' : q) + ')', '');
+        var url = self.baseUrl + '/lookup/gs1-pack?q=' + encodeURIComponent(q);
+        fetch(url, { signal: abortCtrl.signal, headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+          .then(function (r) {
+            if (r.status === 401 || r.status === 403) {
+              return { ok: false, message: 'Please log in again, then retry scan.' };
+            }
+            var ct = (r.headers.get('content-type') || '');
+            if (ct.indexOf('application/json') === -1) {
+              return r.text().then(function () {
+                return { ok: false, message: 'Scan lookup URL not found or returned HTML. Re-upload pack_scan overlay (routes + pharma.js).' };
+              });
+            }
+            return r.json();
+          })
+          .then(applyResult)
+          .catch(function (err) {
+            if (err.name !== 'AbortError') setStatus('Lookup failed.', 'err');
+          });
       }
+
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          clearTimeout(timer);
+          runScan(input.value);
+        }
+      });
 
       input.addEventListener('input', function () {
         clearTimeout(timer);
-        timer = setTimeout(function () { search(input.value.trim()); }, 160);
+        var v = input.value.trim();
+        if (v.length < 6) return;
+        timer = setTimeout(function () { runScan(v); }, 280);
       });
-      input.addEventListener('focus', function () {
-        if (input.value.trim().length >= 1) search(input.value.trim());
-      });
-      input.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); setActive(Math.min(active + 1, items.length - 1)); }
-        else if (e.key === 'ArrowUp' && items.length) { e.preventDefault(); setActive(Math.max(active - 1, 0)); }
-        else if (e.key === 'Enter' && open && active >= 0 && items[active]) { e.preventDefault(); pick(items[active]); }
-        else if (e.key === 'Escape') close();
-      });
-      dropdown.addEventListener('mousedown', function (e) {
-        var btn = e.target.closest('.live-suggest-option');
-        if (!btn) return;
-        e.preventDefault();
-        var idx = parseInt(btn.getAttribute('data-idx'), 10);
-        if (!isNaN(idx) && items[idx]) pick(items[idx]);
-      });
-      document.addEventListener('click', function (e) {
-        if (!wrap.contains(e.target) && e.target !== input) close();
-      });
-    },
-  };
 
-  /* ============================================================
-     27f. Type-to-filter on long native <select> dropdowns
-     Auto-enhances selects with many options (parties, products, etc.)
-     ============================================================ */
-  PharmaUI.searchableSelect = {
-    MIN_OPTIONS: 10,
-
-    init: function () {
-      var self = this;
-      document.querySelectorAll('select.form-select, select.form-control, select.filter-control').forEach(function (sel) {
-        self.maybeEnhance(sel);
-      });
-      // Re-scan when line-item rows are added
-      document.addEventListener('pharma:line-items-changed', function () {
-        document.querySelectorAll('select.form-select, select.form-control').forEach(function (sel) {
-          self.maybeEnhance(sel);
-        });
+      input.addEventListener('paste', function () {
+        setTimeout(function () { runScan(input.value); }, 0);
       });
     },
 
-    maybeEnhance: function (sel) {
-      if (!sel || sel.dataset.searchableBound === '1') return;
-      if (sel.multiple || sel.size > 1) return;
-      if (sel.disabled || sel.getAttribute('data-no-search') === '1') return;
-      if (sel.closest('[data-lookup-picker], .lookup-picker, .live-suggest-wrap')) return;
-      if (sel.classList.contains('no-search') || sel.classList.contains('js-no-search')) return;
-      var n = sel.options ? sel.options.length : 0;
-      var force = sel.getAttribute('data-searchable') === '1';
-      if (!force && n < this.MIN_OPTIONS) return;
-      this.enhance(sel);
-    },
-
-    enhance: function (sel) {
-      sel.dataset.searchableBound = '1';
-      var self = this;
-      var wrap = document.createElement('div');
-      wrap.className = 'searchable-select position-relative';
-      sel.parentNode.insertBefore(wrap, sel);
-      wrap.appendChild(sel);
-      sel.classList.add('searchable-select-native');
-      sel.tabIndex = -1;
-      sel.setAttribute('aria-hidden', 'true');
-      // Keep select in form flow but visually replaced
-      sel.style.position = 'absolute';
-      sel.style.opacity = '0';
-      sel.style.pointerEvents = 'none';
-      sel.style.height = '0';
-      sel.style.width = '0';
-      sel.style.border = '0';
-
-      var input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'form-control searchable-select-input' + (sel.classList.contains('form-select-sm') || sel.classList.contains('filter-control') ? ' form-control-sm' : '');
-      input.setAttribute('autocomplete', 'off');
-      input.setAttribute('role', 'combobox');
-      input.setAttribute('aria-autocomplete', 'list');
-      input.placeholder = sel.getAttribute('data-search-placeholder') || 'Type to search…';
-      if (sel.required) input.required = true;
-      if (sel.classList.contains('is-invalid')) input.classList.add('is-invalid');
-      wrap.insertBefore(input, sel);
-
-      var dropdown = document.createElement('div');
-      dropdown.className = 'searchable-select-dropdown product-picker-dropdown lookup-picker-dropdown';
-      dropdown.setAttribute('role', 'listbox');
-      dropdown.hidden = true;
-      wrap.appendChild(dropdown);
-
-      function selectedLabel() {
-        var opt = sel.options[sel.selectedIndex];
-        if (!opt || opt.value === '') return '';
-        return (opt.textContent || '').trim();
-      }
-      input.value = selectedLabel();
-
-      var items = [];
-      var active = -1;
-      var open = false;
-
-      function optionList(q) {
-        var qq = (q || '').toLowerCase().trim();
-        var out = [];
-        for (var i = 0; i < sel.options.length; i++) {
-          var o = sel.options[i];
-          var text = (o.textContent || '').trim();
-          if (qq && text.toLowerCase().indexOf(qq) < 0 && String(o.value).toLowerCase().indexOf(qq) < 0) continue;
-          out.push({ idx: i, value: o.value, label: text || '(blank)', disabled: o.disabled });
-        }
-        return out;
-      }
-
-      function close() {
-        open = false;
-        dropdown.hidden = true;
-        dropdown.innerHTML = '';
-        items = [];
-        active = -1;
-        input.setAttribute('aria-expanded', 'false');
-        // Restore label for current selection if user typed without picking
-        if (sel.value) input.value = selectedLabel();
-      }
-
-      function setActive(i) {
-        active = i;
-        dropdown.querySelectorAll('.searchable-select-option').forEach(function (el, idx) {
-          el.classList.toggle('active', idx === i);
-        });
-      }
-
-      function pick(item) {
-        if (!item || item.disabled) return;
-        sel.selectedIndex = item.idx;
-        input.value = item.label === '(blank)' && item.value === '' ? '' : item.label;
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-        close();
-      }
-
-      function render(q) {
-        items = optionList(q);
-        if (!items.length) {
-          dropdown.innerHTML = '<div class="product-picker-empty" role="status">No matches</div>';
-          dropdown.hidden = false;
-          open = true;
-          return;
-        }
-        dropdown.innerHTML = items.slice(0, 40).map(function (it, i) {
-          return '<button type="button" role="option" class="searchable-select-option lookup-picker-option product-picker-option' +
-            (i === 0 ? ' active' : '') + (it.disabled ? ' disabled' : '') + '" data-idx="' + i + '"' + (it.disabled ? ' disabled' : '') + '>' +
-            '<strong>' + PharmaUI.lookupPicker.esc(it.label) + '</strong></button>';
-        }).join('');
-        dropdown.hidden = false;
-        open = true;
-        input.setAttribute('aria-expanded', 'true');
-        setActive(0);
-      }
-
-      input.addEventListener('focus', function () { render(input.value); });
-      input.addEventListener('input', function () { render(input.value); });
-      input.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); setActive(Math.min(active + 1, Math.min(items.length, 40) - 1)); }
-        else if (e.key === 'ArrowUp' && items.length) { e.preventDefault(); setActive(Math.max(active - 1, 0)); }
-        else if (e.key === 'Enter' && open && active >= 0 && items[active]) { e.preventDefault(); pick(items[active]); }
-        else if (e.key === 'Escape') close();
-      });
-      dropdown.addEventListener('mousedown', function (e) {
-        var btn = e.target.closest('.searchable-select-option');
-        if (!btn || btn.disabled) return;
-        e.preventDefault();
-        var idx = parseInt(btn.getAttribute('data-idx'), 10);
-        if (!isNaN(idx) && items[idx]) pick(items[idx]);
-      });
-      document.addEventListener('click', function (e) {
-        if (!wrap.contains(e.target)) {
-          if (open) close();
-        }
-      });
-      sel.addEventListener('change', function () {
-        input.value = selectedLabel();
-      });
+    esc: function (s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     },
   };
 
@@ -1831,7 +1620,6 @@
       }
       this.bindRow(ctx, row);
       this.recalcAll(ctx);
-      document.dispatchEvent(new CustomEvent('pharma:line-items-changed', { bubbles: true }));
       if (focusFirst !== false) {
         var first = row.querySelector('[data-line-focus]');
         if (first) first.focus();
@@ -2394,114 +2182,6 @@
       document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
         bootstrap.Tooltip.getOrCreateInstance(el);
       });
-    }
-  });
-
-  /* ============================================================
-     32. Smart attachments — Take photo / Upload PDF
-     ============================================================ */
-  PharmaUI.smartAttachment = {
-    isMobileLike: function () {
-      try {
-        if (window.matchMedia('(pointer: coarse)').matches) return true;
-        if (window.matchMedia('(max-width: 768px)').matches) return true;
-      } catch (e) {}
-      return false;
-    },
-
-    imageAccept: function (fallback) {
-      var base = 'image/*,.jpg,.jpeg,.png,.gif,.webp';
-      return fallback && String(fallback).indexOf('image') === -1
-        ? base + ',' + fallback
-        : (fallback || base);
-    },
-
-    bind: function (root) {
-      if (!root || root.getAttribute('data-sa-bound') === '1') return;
-      root.setAttribute('data-sa-bound', '1');
-      var input = root.querySelector('input[type="file"]');
-      if (!input) return;
-      var hint = root.querySelector('[data-sa-hint]');
-      var chosen = root.querySelector('[data-sa-chosen]');
-      var uploadLabel = root.querySelector('.smart-attachment__upload-label');
-      var mobile = PharmaUI.smartAttachment.isMobileLike();
-      var defaultAccept = input.getAttribute('data-sa-accept') || input.getAttribute('accept') || '';
-
-      if (uploadLabel) {
-        uploadLabel.textContent = mobile ? 'Upload photo / PDF / other' : 'Upload PDF / file';
-      }
-      if (hint) {
-        hint.textContent = mobile
-          ? 'On this device, Take photo is recommended. You can also upload a photo, PDF or other allowed file.'
-          : 'On desktop, Upload PDF is recommended. Take photo is available when the device has a camera.';
-      }
-
-      root.querySelectorAll('[data-sa-action]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var action = btn.getAttribute('data-sa-action');
-          if (action === 'photo') {
-            input.setAttribute('accept', PharmaUI.smartAttachment.imageAccept(defaultAccept));
-            input.setAttribute('capture', 'environment');
-          } else {
-            if (defaultAccept) input.setAttribute('accept', defaultAccept);
-            else input.removeAttribute('accept');
-            input.removeAttribute('capture');
-          }
-          input.click();
-        });
-      });
-
-      input.addEventListener('change', function () {
-        if (!chosen) return;
-        if (input.files && input.files.length) {
-          var names = [];
-          for (var i = 0; i < input.files.length; i++) names.push(input.files[i].name);
-          chosen.textContent = 'Selected: ' + names.join(', ');
-        } else {
-          chosen.textContent = '';
-        }
-      });
-    },
-
-    init: function () {
-      document.querySelectorAll('[data-smart-attachment]').forEach(function (el) {
-        PharmaUI.smartAttachment.bind(el);
-      });
-    }
-  };
-
-  /* ============================================================
-     33. Mobile table scroll hint
-     Shows a subtle "scroll for more" affordance above any
-     .table-responsive / .portal-ui-table-wrap container whose
-     content actually overflows horizontally. Only rendered when
-     there is overflow, and only once per container.
-     ============================================================ */
-  document.addEventListener('DOMContentLoaded', function () {
-    function addHint(wrap) {
-      if (wrap.getAttribute('data-scroll-hint') === '1') return;
-      wrap.setAttribute('data-scroll-hint', '1');
-      var hint = document.createElement('div');
-      hint.className = 'table-scroll-hint';
-      hint.setAttribute('aria-hidden', 'true');
-      hint.innerHTML = '<i class="bi bi-arrow-bar-right"></i> Scroll for more columns';
-      wrap.parentNode.insertBefore(hint, wrap);
-      wrap.addEventListener('scroll', function () {
-        var max = wrap.scrollWidth - wrap.clientWidth;
-        if (max <= 0) { hint.style.display = 'none'; return; }
-        hint.style.opacity = (wrap.scrollLeft >= max - 2) ? '0' : '1';
-      });
-    }
-    function check() {
-      document.querySelectorAll('.table-responsive, .portal-ui-table-wrap').forEach(function (wrap) {
-        if (wrap.scrollWidth > wrap.clientWidth + 2) addHint(wrap);
-      });
-    }
-    // run after render + after any late table population
-    setTimeout(check, 250);
-    if (typeof MutationObserver !== 'undefined') {
-      new MutationObserver(function () { check(); })
-        .observe(document.body, { childList: true, subtree: true });
     }
   });
 

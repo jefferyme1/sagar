@@ -136,10 +136,17 @@ $isRp = in_array(\App\Core\Session::get('user_role'), ['rp', 'admin'], true);
     </div>
     <?php endif; ?>
 
-    <?php if (hasAccess('production_releases', 'delete') && $row['status'] !== 'void'): ?>
+    <?php if (hasAccess('production_releases', 'void') && $row['status'] !== 'void'): ?>
     <div class="form-card">
       <div class="section-heading">Void</div>
-      <?php $moduleSlug = 'production_releases'; $recordId = (int)$id; $recordLabel = $row['release_number']; require __DIR__ . '/../partials/void_button.php'; ?>
+      <?php
+      $moduleSlug = 'production_releases';
+      $recordId = (int)$id;
+      $recordLabel = $row['release_number'];
+      $voidButtonRequiredAction = 'void';
+      require __DIR__ . '/../partials/void_button.php';
+      unset($voidButtonRequiredAction);
+      ?>
     </div>
     <?php endif; ?>
   </div>

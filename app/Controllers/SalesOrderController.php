@@ -6,7 +6,6 @@ use App\Core\Database;
 use App\Core\Session;
 use App\Helpers\PaymentTermHelper;
 use App\Helpers\UploadHelper;
-use App\Models\Customer;
 use App\Models\SalesOrder;
 use App\Services\AuditService;
 
@@ -158,8 +157,7 @@ class SalesOrderController extends Controller
             foreach ($customers as $customer) {
                 if ((int)$customer['id'] === $d['customer_id']) {
                     $d['payment_terms_code'] = $customer['default_payment_terms_code'] ?? 'upfront';
-                    $party = (new Customer())->find((int)$d['customer_id']) ?: $customer;
-                    PaymentTermHelper::apply($d, 'order_date', 'payment_due_date', 'upfront', $party);
+                    PaymentTermHelper::apply($d, 'order_date', 'payment_due_date', 'upfront');
                     break;
                 }
             }
@@ -177,8 +175,7 @@ class SalesOrderController extends Controller
             }
             $d['customer_id'] = (int)$d['customer_id'];
             $d['site_id'] = (int)$d['site_id'];
-            $party = $d['customer_id'] ? ((new Customer())->find($d['customer_id']) ?: []) : [];
-            PaymentTermHelper::apply($d, 'order_date', 'payment_due_date', 'upfront', $party);
+            PaymentTermHelper::apply($d, 'order_date', 'payment_due_date', 'upfront');
             $d['stock_reserved'] = (!empty($_POST['stock_reserved']) && $_POST['stock_reserved'] !== '0' && $_POST['stock_reserved'] !== 0) ? 1 : 0;
             if ($d['customer_id']) {
                 $this->applyCustomerTransportDefaults($d, $d['customer_id']);
@@ -303,8 +300,7 @@ class SalesOrderController extends Controller
             }
             $d['customer_id'] = (int)$d['customer_id'];
             $d['site_id'] = (int)$d['site_id'];
-            $party = $d['customer_id'] ? ((new Customer())->find($d['customer_id']) ?: []) : [];
-            PaymentTermHelper::apply($d, 'order_date', 'payment_due_date', 'upfront', $party);
+            PaymentTermHelper::apply($d, 'order_date', 'payment_due_date', 'upfront');
             $d['stock_reserved'] = (!empty($_POST['stock_reserved']) && $_POST['stock_reserved'] !== '0' && $_POST['stock_reserved'] !== 0) ? 1 : 0;
 
             // File upload - if new file uploaded, replace
@@ -491,19 +487,6 @@ class SalesOrderController extends Controller
             }
         }
 
-        $customerPoAgeDays = SalesOrder::customerPoAgeDays($so['customer_po_date'] ?? null);
-        $customerPoExpired = SalesOrder::customerPoIsExpired($so['customer_po_date'] ?? null);
-
-        $tradeCase = null;
-        try {
-            $caseId = \App\Services\TradeCaseLinker::ensureForSalesOrder($id, (int)Session::get('user_id'));
-            if ($caseId) {
-                $tradeCase = (new \App\Models\TradeCase())->find((int)$caseId);
-            }
-        } catch (\Throwable $e) {
-            $tradeCase = null;
-        }
-
         $this->render('sales_orders/view', [
             'pageTitle' => $so['order_number'],
             'breadcrumb' => [['label' => 'Sales Orders', 'url' => \App\Core\Url::to('sales_orders')], ['label' => $so['order_number']]],
@@ -517,9 +500,6 @@ class SalesOrderController extends Controller
             'transportArrangements' => SalesOrder::TRANSPORT_ARRANGEMENTS,
             'transportProviders' => $transportProviders,
             'nextStatuses' => $model->allowedNextStatuses((string)$so['status'], $so),
-            'customerPoAgeDays' => $customerPoAgeDays,
-            'customerPoExpired' => $customerPoExpired,
-            'tradeCase' => $tradeCase,
         ]);
     }
 

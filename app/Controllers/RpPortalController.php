@@ -92,28 +92,10 @@ class RpPortalController extends Controller
             }
         }
 
-        $kpis = $m->kpis();
-        // Partner dossier KPI/queue: RP / Deputy RP / active RP delegation always see it.
-        // Also show when the viewer has qualifications view (e.g. staff preparing packs).
-        // Opening a dossier does not grant decide authority
-        // (approve/return stay gated on the qualification view).
-        $showPartnerPending = \App\Helpers\Auth::hasRpAuthority(false)
-            || $this->hasAccess('qualifications', 'view');
-        $partnerPendingQueue = [];
-        if ($showPartnerPending) {
-            $kpis = array_merge(
-                ['partner_dossiers_pending_rp' => $m->countPartnerDossiersPendingRp()],
-                $kpis
-            );
-            $partnerPendingQueue = $m->partnerDossiersAwaitingRp(10);
-        }
-
         $this->render('rp_portal/index', [
             'pageTitle' => 'RP Portal',
             'breadcrumb' => [['label' => 'RP Portal']],
-            'kpis' => $kpis,
-            'showPartnerPending' => $showPartnerPending,
-            'partnerPendingQueue' => $partnerPendingQueue,
+            'kpis' => $m->kpis(),
             'staffUsers' => $m->staffUsers(),
             'errors' => $errors,
             'd' => [

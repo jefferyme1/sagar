@@ -313,10 +313,6 @@ class SalesOrder extends Model
         // This retires the old free-text sold_to_customer interim shortcut per PROGRESS.md
         $this->wireStockBatches($orderId, $d['customer_id'], $items, $d['stock_reserved'] ? true : false);
         $this->saveDealMeta($orderId, $d);
-        try {
-            \App\Services\TradeCaseLinker::ensureForSalesOrder($orderId, $createdBy);
-        } catch (\Throwable $e) {
-        }
 
         return $orderId;
     }
@@ -383,10 +379,6 @@ class SalesOrder extends Model
         // Re-wire stock_batches linkage
         $this->wireStockBatches($id, $d['customer_id'], $items, $d['stock_reserved'] ? true : false);
         $this->saveDealMeta($id, $d);
-        try {
-            \App\Services\TradeCaseLinker::ensureForSalesOrder($id, (int)($d['created_by'] ?? 0));
-        } catch (\Throwable $e) {
-        }
     }
 
     private function insertItems(int $salesOrderId, array $items): void
@@ -665,14 +657,11 @@ class SalesOrder extends Model
             'dispatches' => [],
             'invoices' => [],
             'purchase_requests' => [],
-            'supplier_invoices' => [],
-            'goods_receivings' => [],
-            'stock_batches' => [],
             'credit_notes' => [],
             'communications' => [],
         ];
         try {
-            $s = $this->db->prepare('SELECT id, dispatch_number, status, dispatch_date, transport_company, driver_name, driver_company FROM dispatches WHERE sales_order_id=? ORDER BY id DESC');
+            $s = $this->db->prepare('SELECT id, dispatch_number, status, dispatch_date, transport_company, driver_name FROM dispatches WHERE sales_order_id=? ORDER BY id DESC');
             $s->execute([$orderId]);
             $out['dispatches'] = $s->fetchAll();
         } catch (\Throwable $e) {
@@ -687,59 +676,6 @@ class SalesOrder extends Model
             $s = $this->db->prepare('SELECT id, request_number, status, order_date, total_amount, supplier_id FROM purchase_requests WHERE sales_order_id=? ORDER BY id DESC');
             $s->execute([$orderId]);
             $out['purchase_requests'] = $s->fetchAll();
-        } catch (\Throwable $e) {
-        }
-        // Supplier invoices — directly linked, else via purchase request on this deal.
-        try {
-            $s = $this->db->prepare(
-                "SELECT si.id, si.invoice_number, si.supplier_invoice_number, si.payment_status, si.invoice_date, s.company_name AS supplier_name
-                 FROM supplier_invoices si
-                 LEFT JOIN suppliers s ON s.id = si.supplier_id
-                 WHERE si.sales_order_id=? AND COALESCE(si.payment_status,'')<>'void'
-                 ORDER BY si.id DESC"
-            );
-            $s->execute([$orderId]);
-            $out['supplier_invoices'] = $s->fetchAll();
-        } catch (\Throwable $e) {
-            try {
-                $s = $this->db->prepare(
-                    "SELECT si.id, si.invoice_number, si.supplier_invoice_number, si.payment_status, si.invoice_date, s.company_name AS supplier_name
-                     FROM supplier_invoices si
-                     INNER JOIN purchase_requests pr ON pr.id = si.purchase_request_id
-                     LEFT JOIN suppliers s ON s.id = si.supplier_id
-                     WHERE pr.sales_order_id=? AND COALESCE(si.payment_status,'')<>'void'
-                     ORDER BY si.id DESC"
-                );
-                $s->execute([$orderId]);
-                $out['supplier_invoices'] = $s->fetchAll();
-            } catch (\Throwable $e2) {
-            }
-        }
-        // Goods receivings — via linked purchase request or supplier invoice on this deal.
-        try {
-            $s = $this->db->prepare(
-                "SELECT DISTINCT gr.id, gr.receiving_number, gr.status, gr.received_date, gr.purchase_request_id
-                 FROM goods_receivings gr
-                 LEFT JOIN purchase_requests pr ON pr.id = gr.purchase_request_id
-                 LEFT JOIN supplier_invoices si ON si.goods_receiving_id = gr.id
-                 WHERE pr.sales_order_id = ? OR si.sales_order_id = ?
-                 ORDER BY gr.id DESC"
-            );
-            $s->execute([$orderId, $orderId]);
-            $out['goods_receivings'] = $s->fetchAll();
-        } catch (\Throwable $e) {
-        }
-        // Saleable stock batches allocated to this deal.
-        try {
-            $s = $this->db->prepare(
-                "SELECT sb.id, sb.batch_number, sb.expiry_date, sb.quantity_available, sb.quantity_received, p.name AS product_name
-                 FROM stock_batches sb
-                 LEFT JOIN products p ON p.id = sb.product_id
-                 WHERE sb.sales_order_id=? AND COALESCE(sb.status,'available') NOT IN ('void','disposed')
-                 ORDER BY sb.expiry_date ASC"
-            );
-            $s->execute([$orderId]);
-            $out['stock_batches'] = $s->fetchAll();
         } catch (\Throwable $e) {
         }
         try {
@@ -819,64 +755,6 @@ class SalesOrder extends Model
             }
         }
         return false;
-    }
-
-    /** Legal window for customer PO validity before tax invoice (calendar days). */
-    public const CUSTOMER_PO_MAX_AGE_DAYS = 30;
-
-    /**
-     * Age of customer PO in whole calendar days relative to $asOfDate (Y-m-d).
-     * @return int|null null when PO date missing/invalid
-     */
-    public static function customerPoAgeDays(?string $poDate, ?string $asOfDate = null): ?int
-    {
-        $po = trim((string)$poDate);
-        if ($po === '' || str_starts_with($po, '0000-00-00')) {
-            return null;
-        }
-        $asOf = trim((string)($asOfDate ?: date('Y-m-d')));
-        if ($asOf === '' || str_starts_with($asOf, '0000-00-00')) {
-            $asOf = date('Y-m-d');
-        }
-        try {
-            $poDt = new \DateTimeImmutable(substr($po, 0, 10));
-            $asDt = new \DateTimeImmutable(substr($asOf, 0, 10));
-        } catch (\Throwable $e) {
-            return null;
-        }
-        return (int)$poDt->diff($asDt)->format('%r%a');
-    }
-
-    /**
-     * Whether customer PO is older than the legal window (for warnings).
-     */
-    public static function customerPoIsExpired(?string $poDate, ?string $asOfDate = null, int $maxDays = self::CUSTOMER_PO_MAX_AGE_DAYS): bool
-    {
-        $age = self::customerPoAgeDays($poDate, $asOfDate);
-        return $age !== null && $age > $maxDays;
-    }
-
-    /**
-     * Block message for final tax invoice, or null if allowed.
-     * Missing PO date blocks final invoice (forces capture).
-     */
-    public static function customerPoFinalInvoiceBlockReason(?string $poDate, ?string $invoiceDate = null, int $maxDays = self::CUSTOMER_PO_MAX_AGE_DAYS): ?string
-    {
-        $po = trim((string)$poDate);
-        if ($po === '' || str_starts_with($po, '0000-00-00')) {
-            return 'Final tax invoice requires the customer PO date on the linked Sales Order (legal validity window).';
-        }
-        $age = self::customerPoAgeDays($po, $invoiceDate);
-        if ($age === null) {
-            return 'Customer PO date on the Sales Order is invalid.';
-        }
-        if ($age > $maxDays) {
-            return "Customer PO is {$age} days old (limit {$maxDays} days). Final tax invoice is blocked until a current PO is captured.";
-        }
-        if ($age < 0) {
-            return 'Customer PO date is in the future relative to the invoice date.';
-        }
-        return null;
     }
 
     private function hasDealColumns(): bool

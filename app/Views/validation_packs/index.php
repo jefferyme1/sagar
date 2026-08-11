@@ -50,8 +50,15 @@ $statusBadge = [
             <?php if (hasAccess('validation_packs', 'edit') && !in_array($r['status'], ['approved', 'void'], true)): ?>
               <a class="btn btn-sm btn-outline-secondary" href="<?= \App\Core\Url::base() ?>/validation-pack/<?= (int)$r['id'] ?>/edit">Edit</a>
             <?php endif; ?>
-            <?php if (hasAccess('validation_packs', 'delete') && $r['status'] !== 'void'): ?>
-              <?php $moduleSlug = 'validation_packs'; $recordId = (int)$r['id']; $recordLabel = $r['pack_number']; require __DIR__ . '/../partials/void_button.php'; ?>
+            <?php if (hasAccess('validation_packs', 'void') && $r['status'] !== 'void'): ?>
+              <?php
+              $moduleSlug = 'validation_packs';
+              $recordId = (int)$r['id'];
+              $recordLabel = $r['pack_number'];
+              $voidButtonRequiredAction = 'void';
+              require __DIR__ . '/../partials/void_button.php';
+              unset($voidButtonRequiredAction);
+              ?>
             <?php endif; ?>
           </td>
         </tr>

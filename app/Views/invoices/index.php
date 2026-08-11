@@ -131,11 +131,11 @@
                     </td>
                     <td>
                         <div class="d-flex gap-1">
-                            <a aria-label="View" href="<?= \App\Core\Url::base() ?>/invoice/<?= $inv['id'] ?>"
+                            <a href="<?= \App\Core\Url::base() ?>/invoice/<?= $inv['id'] ?>"
                                class="btn btn-sm btn-outline-primary" title="View">
                                 <i class="bi bi-eye"></i>
                             </a>
-                            <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/invoice/<?= $inv['id'] ?>/edit"
+                            <a href="<?= \App\Core\Url::base() ?>/invoice/<?= $inv['id'] ?>/edit"
                                class="btn btn-sm btn-outline-secondary" title="Edit">
                                 <i class="bi bi-pencil"></i>
                             </a>

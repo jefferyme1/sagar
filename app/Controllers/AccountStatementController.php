@@ -42,24 +42,34 @@ class AccountStatementController extends Controller
             foreach ($d as $k => $v) {
                 $d[$k] = trim($_POST[$k] ?? '');
             }
-            if (!$d['party_id']) {
-                $errors['party_id'] = 'Party required.';
-            }
-            if (!isset(AccountStatement::PARTY[$d['party_type'] ?? ''])) {
-                $errors['party_type'] = 'Party type must be customer or supplier.';
+            if (!in_array($d['party_type'], ['customer', 'supplier'], true)) {
+                $errors['party_type'] = 'Choose Customer or Supplier.';
                 $d['party_type'] = 'customer';
             }
-            if (empty($errors['party_id']) && empty($errors['party_type'])) {
-                try {
-                    $m->assertParty((string)$d['party_type'], (int)$d['party_id']);
-                } catch (\InvalidArgumentException $e) {
-                    $errors['party_id'] = $e->getMessage();
+            if (!$d['party_id']) {
+                $errors['party_id'] = ($d['party_type'] === 'supplier' ? 'Supplier' : 'Customer') . ' required.';
+            } else {
+                $partyId = (int)$d['party_id'];
+                $ok = false;
+                if ($d['party_type'] === 'customer') {
+                    foreach ($m->customers() as $c) {
+                        if ((int)$c['id'] === $partyId) {
+                            $ok = true;
+                            break;
+                        }
+                    }
+                } else {
+                    foreach ($m->suppliers() as $s) {
+                        if ((int)$s['id'] === $partyId) {
+                            $ok = true;
+                            break;
+                        }
+                    }
                 }
-            }
-            if (($d['period_start'] ?? '') === '' || ($d['period_end'] ?? '') === '') {
-                $errors['period_start'] = 'Period start and end are required.';
-            } elseif (($d['period_start'] ?? '') > ($d['period_end'] ?? '')) {
-                $errors['period_end'] = 'Period end must be on or after period start.';
+                if (!$ok) {
+                    $errors['party_id'] = 'Choose a ' . ($d['party_type'] === 'supplier' ? 'supplier' : 'customer') . ' that matches Party type.';
+                    $d['party_id'] = '';
+                }
             }
             $newStatus = (string)($d['status'] ?? 'generated');
             if (!isset(AccountStatement::CREATE_STATUSES[$newStatus])) {
@@ -69,16 +79,12 @@ class AccountStatementController extends Controller
             if (empty($errors)) {
                 try {
                     $id = $m->create($d, (int)Session::get('user_id'));
-                    Session::flash('flash_success', 'Open-item statement generated (paid/void/draft excluded).');
+                    Session::flash('flash_success', 'Statement generated.');
                     $this->redirect('account_statement_view', ['id' => $id]);
                 } catch (\Exception $e) {
                     $errors['db'] = 'Statement failed: ' . $e->getMessage();
                 }
             }
-        }
-        $suggestedOpening = null;
-        if ((int)($d['party_id'] ?? 0) > 0 && isset(AccountStatement::PARTY[$d['party_type'] ?? ''])) {
-            $suggestedOpening = $m->priorClosingBalance((string)$d['party_type'], (int)$d['party_id']);
         }
         $this->render('account_statements/form', [
             'pageTitle' => 'New Account Statement',
@@ -87,7 +93,6 @@ class AccountStatementController extends Controller
             'customers' => $m->customers(),
             'suppliers' => $m->suppliers(),
             'allowedStatuses' => array_keys(AccountStatement::CREATE_STATUSES),
-            'suggestedOpening' => $suggestedOpening,
         ]);
     }
 

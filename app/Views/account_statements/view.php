@@ -24,9 +24,8 @@ $nextStatuses = $nextStatuses ?? [];
 <div class="row g-3">
   <div class="col-lg-8">
     <div class="form-card">
-      <p class="mb-1">Period <?= asvd($row['period_start']) ?> to <?= asvd($row['period_end']) ?></p>
-      <p class="mb-1">Opening <?= asvgbp($row['opening_balance']) ?> · Debits <?= asvgbp($row['total_debits']) ?> · Credits <?= asvgbp($row['total_credits']) ?> · <strong>Closing <?= asvgbp($row['closing_balance']) ?></strong></p>
-      <p class="mb-0 small text-muted">Open-item snapshot at generation (paid/void/draft excluded). part_paid uses full gross — this portal has no payment allocation amounts. Status: <?= e(AccountStatement::STATUS[$st] ?? $st) ?><?php if (!empty($row['status_changed_at'])): ?> (changed <?= e($row['status_changed_at']) ?>)<?php endif; ?></p>
+      <p class="mb-1">Period <?= asvd($row['period_start']) ?> to <?= asvd($row['period_end']) ?> · Closing <?= asvgbp($row['closing_balance']) ?></p>
+      <p class="mb-0 small text-muted">Status: <?= e(AccountStatement::STATUS[$st] ?? $st) ?><?php if (!empty($row['status_changed_at'])): ?> (changed <?= e($row['status_changed_at']) ?>)<?php endif; ?></p>
     </div>
     <div class="table-card mt-3">
       <table class="table">

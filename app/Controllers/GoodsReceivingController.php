@@ -299,15 +299,6 @@ class GoodsReceivingController extends Controller
                 try {
                     $receivingId = $model->create($d, $postedItems, (int)Session::get('user_id'));
                     $receivingNumber = $db->query("SELECT receiving_number FROM goods_receivings WHERE id = {$receivingId}")->fetchColumn();
-                    \App\Services\TradeCaseLinker::linkDocument(
-                        'goods_receivings',
-                        (int)$receivingId,
-                        'goods_receiving',
-                        null,
-                        (int)($d['purchase_request_id'] ?? 0) ?: null,
-                        'supporting',
-                        (int)Session::get('user_id')
-                    );
                     AuditService::created('Goods Receiving', "Created GRN {$receivingNumber}", $receivingId, 'goods_receiving', $d);
                     Session::flash('flash_success', "Goods Receiving {$receivingNumber} created.");
                     $this->redirect('goods_receiving_view', ['id' => $receivingId]);

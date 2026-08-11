@@ -42,7 +42,7 @@ class ExportHistoryController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('export_history', 'delete');
+            $this->requireAccess('export_history', 'void');
             $result = $m->voidRecord($id, trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Export voided. Record retained for audit.');

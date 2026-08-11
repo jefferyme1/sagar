@@ -206,28 +206,8 @@ class CreditNote extends Model
         if (!$row) {
             return ['ok' => false, 'message' => 'Credit note not found.'];
         }
-        $from = (string)($row['status'] ?? '');
-        if ($from === 'void') {
+        if (($row['status'] ?? '') === 'void') {
             return ['ok' => false, 'message' => 'Credit note is already void.'];
-        }
-        // Fail-closed: issued credits affect open balances; no allocation unwind exists.
-        if (in_array($from, ['issued', 'sent_to_accountant'], true)) {
-            return [
-                'ok' => false,
-                'message' => "Cannot void a credit note that is {$from}. There is no allocation reversal engine — raise a correcting credit/debit process instead.",
-            ];
-        }
-        $ciId = (int)($row['customer_invoice_id'] ?? 0);
-        if ($ciId > 0) {
-            $s = $this->db->prepare('SELECT payment_status FROM customer_invoices WHERE id=?');
-            $s->execute([$ciId]);
-            $invStatus = (string)($s->fetchColumn() ?: '');
-            if (in_array($invStatus, ['paid', 'part_paid', 'credit_note_issued'], true)) {
-                return [
-                    'ok' => false,
-                    'message' => "Cannot void this credit note while linked invoice is {$invStatus}.",
-                ];
-            }
         }
         return SoftLifecycle::void(
             'credit_notes',

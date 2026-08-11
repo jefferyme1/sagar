@@ -7,7 +7,7 @@
 <form method="POST" enctype="multipart/form-data">
 <?php csrfField(); ?>
 <div class="row g-3">
-  <div class="col-md-3"><label>Type</label><select name="agreement_type" id="taAgreementType" class="form-select"><?php foreach (TechnicalAgreement::TYPES as $k => $v): ?><option value="<?= e($k) ?>" <?= ($d['agreement_type'] ?? '') === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select></div>
+  <div class="col-md-3"><label>Type</label><select name="agreement_type" class="form-select"><?php foreach (TechnicalAgreement::TYPES as $k => $v): ?><option value="<?= e($k) ?>" <?= ($d['agreement_type'] ?? '') === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select></div>
   <div class="col-md-4">
     <label>Direction</label>
     <select name="direction" id="taDirection" class="form-select">
@@ -17,7 +17,7 @@
     </select>
     <div class="form-text">Outbound = AARJAY template + matrix. Inbound = their TA for RP review / countersign.</div>
   </div>
-  <div class="col-md-3"><label>Party Name <span class="text-danger">*</span></label><input name="party_name" id="taPartyName" class="form-control" value="<?= e($d['party_name'] ?? '') ?>" placeholder="Fills when you select a party"><div class="form-text">Required. Auto-fills from the party picker below.</div></div>
+  <div class="col-md-3"><label>Party Name</label><input name="party_name" class="form-control" value="<?= e($d['party_name'] ?? '') ?>"></div>
   <div class="col-md-2">
     <label>Status</label>
     <select name="status" class="form-select <?= isset($errors['status']) ? 'is-invalid' : '' ?>">
@@ -31,7 +31,10 @@
   <div class="col-12">
     <label class="form-label">Site coverage <span class="text-danger">*</span></label>
     <div class="d-flex flex-wrap gap-2 mb-2">
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-site-helper="all">All my sites</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-site-helper="one">One (first)</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-site-helper="two">Two (first two)</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-site-helper="both">Both (first two)</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-site-helper="all">All</button>
       <button type="button" class="btn btn-sm btn-outline-secondary" data-site-helper="clear">Clear</button>
     </div>
     <div class="row g-2" id="taSiteChecks">
@@ -47,27 +50,9 @@
     <?php if (!empty($errors['site_ids'])): ?><div class="text-danger small mt-1"><?= e($errors['site_ids']) ?></div><?php endif; ?>
   </div>
 
-  <div class="col-md-4 ta-party-wrap" data-types="supplier,other,transport" id="taWrapSupplier"><label>Supplier</label>
-  <?php
-    $lookupName='supplier_id'; $lookupType='supplier'; $lookupId='ta_supplier_lookup';
-    $lookupValue=(string)(int)($d['supplier_id']??0) ?: '';
-    $lookupLabel=lookupLabelFromList($suppliers??[], $d['supplier_id']??0, 'company_name');
-    $lookupRequired=false; $lookupPlaceholder='Type to search supplier…';
-    $lookupErrors=''; $lookupValueMode='id'; $lookupFilterSelector=''; $lookupExtraClass='';
-    require __DIR__.'/../partials/lookup_picker.php';
-  ?>
-  </div>
-  <div class="col-md-4 ta-party-wrap" data-types="customer,other" id="taWrapCustomer"><label>Customer</label>
-  <?php
-    $lookupName='customer_id'; $lookupType='customer'; $lookupId='ta_customer_lookup';
-    $lookupValue=(string)(int)($d['customer_id']??0) ?: '';
-    $lookupLabel=lookupLabelFromList($customers??[], $d['customer_id']??0, 'customer_name');
-    $lookupRequired=false; $lookupPlaceholder='Type to search customer…';
-    $lookupErrors=''; $lookupValueMode='id'; $lookupFilterSelector=''; $lookupExtraClass='';
-    require __DIR__.'/../partials/lookup_picker.php';
-  ?>
-  </div>
-  <div class="col-md-4 ta-party-wrap" data-types="contractor,other" id="taWrapContractor"><label>Contractor</label><select name="contractor_id" id="taContractor" class="form-select"><option value="">—</option><?php foreach ($contractors as $c): ?><option value="<?= $c['id'] ?>" <?= (int)($d['contractor_id'] ?? 0) === (int)$c['id'] ? 'selected' : '' ?>><?= e($c['contractor_name']) ?></option><?php endforeach; ?></select></div>
+  <div class="col-md-4"><label>Supplier</label><select name="supplier_id" class="form-select"><option value="">—</option><?php foreach ($suppliers as $s): ?><option value="<?= $s['id'] ?>" <?= (int)($d['supplier_id'] ?? 0) === (int)$s['id'] ? 'selected' : '' ?>><?= e($s['company_name']) ?></option><?php endforeach; ?></select></div>
+  <div class="col-md-4"><label>Customer</label><select name="customer_id" class="form-select"><option value="">—</option><?php foreach ($customers as $c): ?><option value="<?= $c['id'] ?>" <?= (int)($d['customer_id'] ?? 0) === (int)$c['id'] ? 'selected' : '' ?>><?= e($c['customer_name']) ?></option><?php endforeach; ?></select></div>
+  <div class="col-md-4"><label>Contractor</label><select name="contractor_id" class="form-select"><option value="">—</option><?php foreach ($contractors as $c): ?><option value="<?= $c['id'] ?>" <?= (int)($d['contractor_id'] ?? 0) === (int)$c['id'] ? 'selected' : '' ?>><?= e($c['contractor_name']) ?></option><?php endforeach; ?></select></div>
   <div class="col-md-3"><label>Start</label><input type="date" name="start_date" class="form-control" value="<?= e(substr($d['start_date'] ?? '', 0, 10)) ?>"></div>
   <div class="col-md-3"><label>Review</label><input type="date" name="review_date" class="form-control" value="<?= e(substr($d['review_date'] ?? '', 0, 10)) ?>"></div>
   <div class="col-md-3"><label>Expiry</label><input type="date" name="expiry_date" class="form-control" value="<?= e(substr($d['expiry_date'] ?? '', 0, 10)) ?>"></div>
@@ -76,35 +61,21 @@
 
   <div class="col-md-5 ta-outbound-block">
     <label>Signed copy (upload)</label>
-    <?php
-      $saName = 'signed_copy_upload';
-      $saId = 'ta_signed_copy_upload';
-      $saAccept = '.pdf,.doc,.docx';
-      $saRequired = false;
-      $saAriaLabel = 'Technical agreement signed copy';
-      require __DIR__ . '/../partials/smart_attachment.php';
-    ?>
+    <input type="file" name="signed_copy_upload" class="form-control" accept=".pdf,.doc,.docx">
     <input type="hidden" name="signed_copy_file" value="<?= e($d['signed_copy_file'] ?? '') ?>">
     <?php if (!empty($d['signed_copy_file'])): ?>
-    <div class="form-text">Current: <a href="<?= e(fileUrl($d['signed_copy_file'])) ?>" target="_blank">Open signed copy</a></div>
+    <div class="form-text">Current: <a href="<?= \App\Core\Url::base() ?>/<?= e(ltrim($d['signed_copy_file'], '/')) ?>" target="_blank"><?= e($d['signed_copy_file']) ?></a></div>
     <?php else: ?>
-    <div class="form-text">Upload the signed PDF. Soft void only — never hard-delete evidence.</div>
+    <div class="form-text">Stored under uploads/technical_agreements/. SoftLifecycle — void attachments, never hard-delete.</div>
     <?php endif; ?>
   </div>
 
   <div class="col-md-5 ta-inbound-block">
     <label>Inbound TA PDF (their agreement)</label>
-    <?php
-      $saName = 'inbound_ta_upload';
-      $saId = 'ta_inbound_ta_upload';
-      $saAccept = '.pdf,.doc,.docx';
-      $saRequired = false;
-      $saAriaLabel = 'Inbound technical agreement PDF';
-      require __DIR__ . '/../partials/smart_attachment.php';
-    ?>
+    <input type="file" name="inbound_ta_upload" class="form-control" accept=".pdf,.doc,.docx">
     <input type="hidden" name="inbound_source_file" value="<?= e($d['inbound_source_file'] ?? '') ?>">
     <?php if (!empty($d['inbound_source_file'])): ?>
-    <div class="form-text">Current: <a href="<?= e(fileUrl($d['inbound_source_file'])) ?>" target="_blank">Open inbound TA</a></div>
+    <div class="form-text">Current: <a href="<?= \App\Core\Url::base() ?>/<?= e(ltrim($d['inbound_source_file'], '/')) ?>" target="_blank"><?= e($d['inbound_source_file']) ?></a></div>
     <?php endif; ?>
   </div>
   <div class="col-md-2 ta-inbound-block">
@@ -135,9 +106,8 @@
   function applyHelper(mode) {
     checks.forEach(function (cb) { cb.checked = false; });
     if (mode === 'clear') return;
-    if (mode === 'all') {
-      checks.forEach(function (cb) { cb.checked = true; });
-    }
+    var n = mode === 'all' ? checks.length : (mode === 'one' ? 1 : 2);
+    checks.slice(0, n).forEach(function (cb) { cb.checked = true; });
   }
   document.querySelectorAll('[data-site-helper]').forEach(function (btn) {
     btn.addEventListener('click', function () { applyHelper(btn.getAttribute('data-site-helper')); });
@@ -148,39 +118,7 @@
     document.querySelectorAll('.ta-inbound-block').forEach(function (el) { el.style.display = inbound ? '' : 'none'; });
     document.querySelectorAll('.ta-outbound-block').forEach(function (el) { el.style.display = inbound ? 'none' : ''; });
   }
-  function syncPartyType() {
-    var typeEl = document.getElementById('taAgreementType');
-    var t = (typeEl && typeEl.value) || 'supplier';
-    document.querySelectorAll('.ta-party-wrap').forEach(function (wrap) {
-      var types = (wrap.getAttribute('data-types') || '').split(',');
-      wrap.style.display = types.indexOf(t) >= 0 || t === 'other' ? '' : 'none';
-    });
-  }
-  function fillPartyNameFromLabel(label) {
-    var name = document.getElementById('taPartyName');
-    if (!name || !label) return;
-    if (name.value.trim() === '') name.value = label;
-  }
   var dirEl = document.getElementById('taDirection');
   if (dirEl) { dirEl.addEventListener('change', toggleDirection); toggleDirection(); }
-  var typeEl = document.getElementById('taAgreementType');
-  if (typeEl) { typeEl.addEventListener('change', syncPartyType); syncPartyType(); }
-  var contractor = document.getElementById('taContractor');
-  if (contractor) {
-    contractor.addEventListener('change', function () {
-      var opt = contractor.options[contractor.selectedIndex];
-      if (opt && opt.value) fillPartyNameFromLabel(opt.textContent.trim());
-    });
-  }
-  document.addEventListener('change', function (e) {
-    var input = e.target;
-    if (!input || !input.name) return;
-    if (input.name === 'supplier_id' || input.name === 'customer_id') {
-      // lookup_picker often keeps a visible label nearby
-      var wrap = input.closest('.ta-party-wrap') || input.closest('.col-md-4');
-      var labelInput = wrap && wrap.querySelector('input[type="text"], input[data-lookup-label]');
-      if (labelInput && labelInput.value) fillPartyNameFromLabel(labelInput.value.trim());
-    }
-  });
 })();
 </script>

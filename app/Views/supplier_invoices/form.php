@@ -2,7 +2,6 @@
 <div class="page-header"><h1><?= e($pageTitle) ?></h1></div>
 <?php if ($errors): ?><div class="alert alert-danger">Please correct the invoice.</div><?php endif; ?>
 <form method="POST" enctype="multipart/form-data"><?php csrfField(); ?>
-  <input type="hidden" name="sales_order_id" value="<?= (int)($d['sales_order_id'] ?? 0) ?>">
   <div class="form-card mb-3">
     <div class="section-heading">Invoice Header</div>
     <div class="row g-3">
@@ -40,27 +39,11 @@
       <div class="col-md-3"><label>Tax Category</label><select name="tax_category_id" class="form-select"><option value="">—</option><?php foreach($taxCategories as $t): ?><option value="<?= $t['id'] ?>" <?= (int)($d['tax_category_id']??0)===(int)$t['id']?'selected':'' ?>><?= e($t['name']) ?></option><?php endforeach; ?></select></div>
       <div class="col-md-3"><label>PO/Invoice Match</label><input class="form-control field-locked" value="<?= e(ucwords(str_replace('_',' ',$d['match_status']??'unmatched'))) ?>" readonly><div class="form-text">Expected £<?= number_format((float)($d['expected_net_amount']??0),2) ?> · Variance £<?= number_format((float)($d['variance_amount']??0),2) ?></div></div>
       <div class="col-md-6"><label>Bank Reference</label><input name="bank_reference" class="form-control" value="<?= e($d['bank_reference']??'') ?>"></div>
-      <div class="col-md-6"><label>Supplier Invoice Document</label><?php
-        $saName = 'invoice_document';
-        $saId = 'supplier_invoice_document';
-        $saAccept = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png';
-        $saRequired = false;
-        $saAriaLabel = 'Supplier invoice document';
-        require __DIR__ . '/../partials/smart_attachment.php';
-      ?><?php if(!empty($d['attachment_file'])): ?><div class="form-text">Current: <a href="<?= \App\Core\Url::base().'/'.e($d['attachment_file']) ?>" target="_blank">view document</a></div><?php endif; ?><?php if(isset($errors['invoice_document'])): ?><div class="text-danger small"><?= e($errors['invoice_document']) ?></div><?php endif; ?></div>
+      <div class="col-md-6"><label>Supplier Invoice Document</label><input type="file" name="invoice_document" class="form-control" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"><?php if(!empty($d['attachment_file'])): ?><div class="form-text">Current: <a href="<?= \App\Core\Url::base().'/'.e($d['attachment_file']) ?>" target="_blank">view document</a></div><?php endif; ?><?php if(isset($errors['invoice_document'])): ?><div class="text-danger small"><?= e($errors['invoice_document']) ?></div><?php endif; ?></div>
       <div class="col-12"><label>Notes</label><textarea name="notes" class="form-control"><?= e($d['notes']??'') ?></textarea></div>
     </div>
   </div>
   <?php $tradeRateSource = 'cost'; include __DIR__ . '/../partials/trade_invoice_lines.php'; ?>
-  <div class="form-card mb-3">
-    <div class="form-check">
-      <input class="form-check-input" type="checkbox" name="post_to_grn" value="1" id="siPostToGrn" checked>
-      <label class="form-check-label" for="siPostToGrn">
-        <strong>Also post Received qty to Goods Receiving</strong>
-        <span class="text-muted d-block small">Creates/updates GRN from received lines (auto PR if needed). Shortfall reasons go on the GRN. Batch pending → draft GRN; batch complete → Inspected + stock.</span>
-      </label>
-    </div>
-  </div>
   <div class="text-end"><button class="btn btn-primary">Save supplier invoice</button></div>
 </form>
 <?php if (!$id): ?><script>

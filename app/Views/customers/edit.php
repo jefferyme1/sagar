@@ -79,39 +79,6 @@
         </div>
     </div>
 
-    <!-- Primary partner classification -->
-    <div class="form-card mb-4 border-primary">
-        <div class="section-heading"><i class="bi bi-tags me-2"></i>Primary classification — Partner Categories</div>
-        <p class="text-muted small mb-3">
-            Select all categories that apply. More than one may be chosen. Options come from
-            <a href="<?= \App\Core\Url::base() ?>/supplier-category">Partner Categories</a>.
-        </p>
-        <?php if (isset($errors['categories'])): ?>
-        <div class="alert alert-danger py-2"><i class="bi bi-exclamation-triangle me-1"></i><?= e($errors['categories']) ?></div>
-        <?php endif; ?>
-        <div class="row g-2">
-            <?php if (empty($allCategories)): ?>
-            <div class="col-12 text-muted">No active partner categories are available.</div>
-            <?php else: ?>
-            <?php foreach ($allCategories as $cat): ?>
-            <?php $isOtherCategory = strtolower(trim((string)$cat['name'])) === 'other'; ?>
-            <div class="col-sm-6 col-md-4 col-lg-3">
-                <label class="d-flex align-items-start gap-2 p-2 rounded border <?= in_array($cat['id'], $selectedCats) ? 'border-primary bg-primary bg-opacity-10' : '' ?>" style="cursor:pointer">
-                    <input type="checkbox" name="categories[]" value="<?= (int)$cat['id'] ?>"
-                           class="form-check-input mt-1 partner-category-choice"
-                           data-is-other="<?= $isOtherCategory ? '1' : '0' ?>"
-                           <?= in_array($cat['id'], $selectedCats) ? 'checked' : '' ?>>
-                    <span>
-                        <strong><i class="bi bi-<?= e($cat['icon']) ?>" style="color:<?= e($cat['color']) ?>;"></i> <?= e($cat['name']) ?></strong>
-                        <?php if ($cat['requires_licence']): ?><span class="d-block small text-warning"><?= e($cat['licence_type']) ?></span><?php endif; ?>
-                    </span>
-                </label>
-            </div>
-            <?php endforeach; ?>
-            <?php endif; ?>
-        </div>
-    </div>
-
     <!-- Section 2: Addresses -->
     <div class="form-card mb-4">
         <div class="section-heading"><i class="bi bi-geo-alt me-2"></i>Section 2 — Addresses</div>
@@ -208,11 +175,10 @@
                 <input type="text" class="form-control" name="delivery_collection_contact"
                        value="<?= e($d['delivery_collection_contact'] ?? '') ?>" maxlength="200">
             </div>
-            <div class="col-md-4" id="otherTypeDetailsWrap" hidden>
-                <label class="form-label">Other type details <small class="text-muted">(optional)</small></label>
+            <div class="col-md-4">
+                <label class="form-label">Customer Type (free text)</label>
                 <input type="text" class="form-control" name="customer_type"
-                       value="<?= e($d['customer_type'] ?? '') ?>" placeholder="Clarify the selected Other category" maxlength="100">
-                <div class="form-text">Legacy field retained for compatibility; use only to clarify “Other”.</div>
+                       value="<?= e($d['customer_type'] ?? '') ?>" placeholder="e.g. Pharmacy" maxlength="100">
             </div>
             <div class="col-md-4">
                 <label class="form-label">Next Review Date</label>
@@ -345,6 +311,44 @@
         </div>
     </div>
 
+    <!-- Section 6: Categories -->
+    <div class="form-card mb-4">
+        <div class="section-heading"><i class="bi bi-tags me-2"></i>Section 6 — Partner Categories (same list for Customers & Suppliers)</div>
+        <?php if (isset($errors['categories'])): ?>
+        <div class="alert alert-danger py-2" style="font-size:0.83rem;">
+            <i class="bi bi-exclamation-triangle me-1"></i><?= e($errors['categories']) ?>
+        </div>
+        <?php endif; ?>
+        <div class="row g-2">
+            <?php foreach ($allCategories as $cat): ?>
+            <div class="col-sm-6 col-md-4 col-lg-3">
+                <label class="d-flex align-items-start gap-2 p-2 rounded border"
+                       style="cursor:pointer;transition:all .15s;
+                              <?= in_array($cat['id'], $selectedCats) ? 'border-color:#0d6efd;background:rgba(13,110,253,.07);' : '' ?>">
+                    <input type="checkbox" name="categories[]" value="<?= $cat['id'] ?>"
+                           class="form-check-input mt-1" style="flex-shrink:0;"
+                           <?= in_array($cat['id'], $selectedCats) ? 'checked' : '' ?>
+                           onchange="var l=this.closest('label');
+                                     l.style.borderColor=this.checked?'#0d6efd':'';
+                                     l.style.background=this.checked?'rgba(13,110,253,.07)':'';
+                                    ">
+                    <div>
+                        <div style="font-size:0.83rem;font-weight:600;">
+                            <i class="bi bi-<?= e($cat['icon']) ?>" style="color:<?= e($cat['color']) ?>;"></i>
+                            <?= e($cat['name']) ?>
+                        </div>
+                        <?php if ($cat['requires_licence']): ?>
+                        <div style="font-size:0.7rem;" class="text-warning">
+                            <i class="bi bi-exclamation-circle me-1"></i><?= e($cat['licence_type']) ?>
+                        </div>
+                        <?php endif; ?>
+                    </div>
+                </label>
+            </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+
     <div class="form-card mb-4">
         <div class="section-heading"><i class="bi bi-diagram-3 me-2"></i>Dual role — link to Supplier (same legal entity)</div>
         <div class="row g-3">
@@ -437,7 +441,6 @@
                     <?php endforeach; ?>
                 </select>
             </div>
-            <?php require __DIR__ . '/../partials/party_payment_cycle_fields.php'; ?>
             <div class="col-md-3">
                 <label class="form-label">Credit Limit (£)</label>
                 <div class="input-group">
@@ -511,25 +514,3 @@
         </div>
     </div>
 </form>
-<script>
-(function() {
-    var wrap = document.getElementById('otherTypeDetailsWrap');
-    var choices = document.querySelectorAll('.partner-category-choice');
-    function syncOtherDetails() {
-        var otherSelected = Array.prototype.some.call(choices, function(choice) {
-            return choice.dataset.isOther === '1' && choice.checked;
-        });
-        if (wrap) wrap.hidden = !otherSelected;
-    }
-    choices.forEach(function(choice) {
-        choice.addEventListener('change', function() {
-            var label = choice.closest('label');
-            label.classList.toggle('border-primary', choice.checked);
-            label.classList.toggle('bg-primary', choice.checked);
-            label.classList.toggle('bg-opacity-10', choice.checked);
-            syncOtherDetails();
-        });
-    });
-    syncOtherDetails();
-})();
-</script>

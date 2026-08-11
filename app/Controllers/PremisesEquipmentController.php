@@ -30,7 +30,7 @@ class PremisesEquipmentController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('premises_equipment', 'delete');
+            $this->requireAccess('premises_equipment', 'void');
             $vid = (int)$_POST['void_id'];
             $result = $m->voidContractor($vid, trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
@@ -115,7 +115,7 @@ class PremisesEquipmentController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('premises_equipment', 'delete');
+            $this->requireAccess('premises_equipment', 'void');
             $vid = (int)$_POST['void_id'];
             $result = $m->voidCalibration($vid, trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
@@ -218,7 +218,7 @@ class PremisesEquipmentController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('premises_equipment', 'delete');
+            $this->requireAccess('premises_equipment', 'void');
             $result = $m->voidContractor($id, trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Contractor voided. Record retained for audit. Site assignments and payment_status unchanged.');

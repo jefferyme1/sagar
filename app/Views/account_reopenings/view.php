@@ -4,7 +4,7 @@ function arv($d){return (!$d||$d==='0000-00-00')?'—':e(date('d/m/Y',strtotime(
 flash('flash_success'); flash('flash_error');
 $st = (string)($row['status'] ?? 'open');
 $canEdit = hasAccess('account_reopenings', 'edit');
-$canVoid = hasAccess('account_reopenings', 'delete');
+$canVoid = hasAccess('account_reopenings', 'void');
 $nextStatuses = $nextStatuses ?? [];
 ?>
 <div class="page-header">

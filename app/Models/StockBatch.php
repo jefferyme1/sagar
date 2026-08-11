@@ -31,55 +31,6 @@ class StockBatch extends Model
     ];
 
     /**
-     * Statuses that must not leave site as commercial / transfer outbound stock.
-     * Mirrors StockLedgerService::RESTRICTED_OUTBOUND (saleability gate).
-     * @return list<string>
-     */
-    public static function restrictedOutboundStatuses(): array
-    {
-        return ['quarantined', 'recalled', 'expired', 'damaged', 'dead_stock', 'void', 'sold', 'transferred'];
-    }
-
-    /** True when batch may be sold, dispatched, or site-transferred. */
-    public static function isOutboundSaleable(?array $batch): bool
-    {
-        if (!$batch) {
-            return false;
-        }
-        if ((string)($batch['status'] ?? '') !== 'available') {
-            return false;
-        }
-        if (!empty($batch['expiry_date']) && (string)$batch['expiry_date'] < date('Y-m-d')) {
-            return false;
-        }
-        return true;
-    }
-
-    /**
-     * Fail-closed saleability check for dispatch / transfer / sale paths.
-     * @throws \RuntimeException
-     */
-    public static function assertOutboundSaleable(?array $batch, string $context = 'leave site'): void
-    {
-        if (!$batch) {
-            throw new \RuntimeException('Batch not found — cannot ' . $context . '.');
-        }
-        $id = (int)($batch['id'] ?? 0);
-        $status = (string)($batch['status'] ?? '');
-        $label = $id > 0 ? "#{$id}" : '';
-        if ($status !== 'available') {
-            throw new \RuntimeException(
-                "Batch {$label} status is '{$status}' — only available stock may {$context}."
-            );
-        }
-        if (!empty($batch['expiry_date']) && (string)$batch['expiry_date'] < date('Y-m-d')) {
-            throw new \RuntimeException(
-                "Batch {$label} is expired ({$batch['expiry_date']}) — not saleable; cannot {$context}."
-            );
-        }
-    }
-
-    /**
      * Qty-neutral status path (Advance UI). sold/transferred/recalled stay
      * movement-driven (special). Void via SoftLifecycle.
      */

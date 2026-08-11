@@ -17,14 +17,11 @@ return [
         'trusted_proxies' => false,
         /** true = login MFA not forced; high-risk e-sign still requires MFA enrolled */
         'mfa_optional_framework' => true,
-        /**
-         * Fail-closed when true OR when env is staging/production (unless demo_mode/demo).
-         * Demo hosts: set env=demo or demo_mode=true so missing clamscan does not block uploads.
-         */
+        /** Fail-closed when true OR when env is staging/production */
         'malware_scan_required' => false,
         'malware_scan_cmd' => 'clamscan --no-summary --stdout',
         'mfa_force_roles' => ['rp', 'deputy_rp', 'admin'],
-        /** When true (or env=demo): show demo banner; soft-skip malware when scanner missing */
+        /** When true (or env=demo): show demo banner; block claiming production status */
         'demo_mode' => false,
     ],
     'features' => [

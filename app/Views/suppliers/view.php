@@ -232,25 +232,7 @@ require __DIR__ . '/../partials/party_verification_panel.php';
                         <?php $detail('Payment Terms', $supplier['payment_terms'] ?? null, 'clock'); ?>
                         <?php
                         $cl = $supplier['credit_limit'] ?? null;
-                        $detail('Credit Limit', $cl !== null && $cl !== '' ? '£' . number_format((float)$cl, 2) : null, 'cash-stack');
-                        if (array_key_exists('direct_debit_day', $supplier)) {
-                            $dd = $supplier['direct_debit_day'] ?? null;
-                            $detail('Direct debit day', $dd !== null && $dd !== '' ? (string)(int)$dd : null, 'calendar2-month');
-                        }
-                        if (hasAccess('accounts_finance', 'view')) {
-                            try {
-                                $cf = (new \App\Models\AccountsFinance())->supplierCreditSummary();
-                                foreach ($cf as $row) {
-                                    if ((int)$row['id'] === (int)$supplier['id']) {
-                                        $detail('Credit used', '£' . number_format((float)$row['credit_used'], 2), 'arrow-up-right');
-                                        $detail('Credit remaining', $row['credit_remaining'] !== null ? '£' . number_format((float)$row['credit_remaining'], 2) : '—', 'arrow-down-left');
-                                        echo '<div class="col-12"><a class="btn btn-sm btn-outline-primary" href="' . e(\App\Core\Url::base()) . '/accounts/cash-flow">Open Cash Flow &amp; Credit</a></div>';
-                                        break;
-                                    }
-                                }
-                            } catch (\Throwable $e) {
-                            }
-                        }
+                        $detail('Credit Limit', $cl !== null ? '£' . number_format((float)$cl, 2) : null, 'cash-stack');
                         ?>
                         <?php $detail('Bank Name', $supplier['bank_name'] ?? null, 'bank'); ?>
                         <?php $detail('Account Number', $supplier['bank_account_number'] ?? null, 'hash'); ?>
@@ -564,7 +546,7 @@ require __DIR__ . '/../partials/party_verification_panel.php';
                                           <?php csrfField(); ?>
                                           <input type="hidden" name="licence_id" value="<?= (int)$lic['id'] ?>">
                                           <input type="hidden" name="advance_status" value="<?= e($to) ?>">
-                                          <button aria-label="Advance to <?= e($to) ?>" class="btn btn-sm btn-outline-primary" title="Advance to <?= e($to) ?>"><?= e($to === 'active' ? 'Activate' : 'Deactivate') ?></button>
+                                          <button class="btn btn-sm btn-outline-primary" title="Advance to <?= e($to) ?>"><?= e($to === 'active' ? 'Activate' : 'Deactivate') ?></button>
                                         </form>
                                         <?php endforeach; ?>
                                         <?php endif; ?>

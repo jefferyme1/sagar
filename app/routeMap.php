@@ -28,6 +28,7 @@ return [
     'search_suggest'            => 'search/suggest',
     'batch_product_traceability'=> 'traceability',
     'lookup_suggest'            => 'lookup/suggest',
+    'lookup_gs1_pack'           => 'lookup/gs1-pack',
     'search_rebuild'            => 'search/rebuild-index',
 
     'suppliers'                 => 'supplier',
@@ -130,13 +131,8 @@ return [
 
     'historic_documents'       => 'historic-document',
     'historic_document_add'    => 'historic-document/create',
-    'historic_document_edit'   => 'historic-document/{id}/edit',
     'historic_document_batch'  => 'historic-document/batch-lookup',
     'historic_document_view'   => 'historic-document/{id}',
-
-    'trade_packs'              => 'trade-pack',
-    'trade_pack_add'           => 'trade-pack/create',
-    'trade_pack_view'          => 'trade-pack/{id}',
 
     'forms_templates'           => 'forms-templates',
     'form_template_add'         => 'forms-templates/create',
@@ -269,7 +265,6 @@ return [
     'tax_category_view'       => 'tax-category/{id}',
     'accounts_finance'         => 'accounts',
     'payment_tracker'          => 'accounts/payment-tracker',
-    'accounts_cash_flow'       => 'accounts/cash-flow',
     'accounts_invoice_payment' => 'accounts/payment/{type}/{id}',
     'vat_report'               => 'accounts/vat-report',
     'account_statements'       => 'account-statement',
@@ -296,6 +291,7 @@ return [
     'data_imports'             => 'data-import',
     'data_import_add'         => 'data-import/create',
     'data_import_view'        => 'data-import/{id}',
+    'data_import_continue'    => 'data-import/{id}/continue',
     'data_import_template'    => 'data-import/template',
     'it_portal_admin'          => 'it-admin',
     'it_change_add'            => 'it-admin/change/create',

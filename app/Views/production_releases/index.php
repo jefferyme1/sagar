@@ -44,8 +44,15 @@ $statusBadge = [
             <?php if (hasAccess('production_releases', 'edit') && in_array($r['status'], ['draft', 'rejected'], true)): ?>
               <a class="btn btn-sm btn-outline-secondary" href="<?= \App\Core\Url::base() ?>/production-release/<?= (int)$r['id'] ?>/edit">Edit</a>
             <?php endif; ?>
-            <?php if (hasAccess('production_releases', 'delete') && $r['status'] !== 'void'): ?>
-              <?php $moduleSlug = 'production_releases'; $recordId = (int)$r['id']; $recordLabel = $r['release_number']; require __DIR__ . '/../partials/void_button.php'; ?>
+            <?php if (hasAccess('production_releases', 'void') && $r['status'] !== 'void'): ?>
+              <?php
+              $moduleSlug = 'production_releases';
+              $recordId = (int)$r['id'];
+              $recordLabel = $r['release_number'];
+              $voidButtonRequiredAction = 'void';
+              require __DIR__ . '/../partials/void_button.php';
+              unset($voidButtonRequiredAction);
+              ?>
             <?php endif; ?>
           </td>
         </tr>

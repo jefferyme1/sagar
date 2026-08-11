@@ -28,19 +28,13 @@ $nextStatuses = $nextStatuses ?? (TaxCategory::TRANSITIONS[$st] ?? []);
       <button type="submit" class="btn btn-sm btn-outline-primary">→ <?= e(TaxCategory::STATUSES[$to] ?? $to) ?></button>
     </form>
     <?php endforeach; ?>
-    <?php if (hasAccess('tax_categories', 'delete')): ?>
-    <button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-bs-toggle="modal" data-bs-target="#voidTaxView">Void</button>
-    <?php endif; ?>
   </div>
 </div>
 <?php endif; ?>
-<div class="form-card">
-  <p><?= nl2br(e($row['description'] ?: 'No description.')) ?></p>
-  <?php if (!empty($row['void_reason'])): ?><p class="small text-danger">Void reason: <?= e($row['void_reason']) ?></p><?php endif; ?>
-  <div class="section-heading">Usage</div>
-  <ul><?php foreach ($usage as $table => $count): ?><li><?= e($table) ?>: <?= (int)$count ?></li><?php endforeach; ?></ul>
+<?php if ($st !== 'void' && hasAccess('tax_categories', 'void')): ?>
+<div class="form-card mb-3">
+  <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#voidTaxView">Void</button>
 </div>
-<?php if ($st !== 'void' && hasAccess('tax_categories', 'delete')): ?>
 <div class="modal fade" id="voidTaxView" tabindex="-1">
   <div class="modal-dialog"><div class="modal-content">
     <form method="POST">
@@ -60,3 +54,9 @@ $nextStatuses = $nextStatuses ?? (TaxCategory::TRANSITIONS[$st] ?? []);
   </div></div>
 </div>
 <?php endif; ?>
+<div class="form-card">
+  <p><?= nl2br(e($row['description'] ?: 'No description.')) ?></p>
+  <?php if (!empty($row['void_reason'])): ?><p class="small text-danger">Void reason: <?= e($row['void_reason']) ?></p><?php endif; ?>
+  <div class="section-heading">Usage</div>
+  <ul><?php foreach ($usage as $table => $count): ?><li><?= e($table) ?>: <?= (int)$count ?></li><?php endforeach; ?></ul>
+</div>

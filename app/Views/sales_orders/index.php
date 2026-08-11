@@ -47,18 +47,18 @@ function ukDateSO(?string $d): string { if (!$d || $d==='0000-00-00') return 'â€
         <div class="col-sm-6 col-md-2">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Search</label>
             <div class="input-group input-group-sm"><span class="input-group-text"><i class="bi bi-search"></i></span>
-            <input type="text" class="form-control" name="q" placeholder="Order #, PO #, customer..." aria-label="Search sales orders" value="<?= e($q) ?>"></div>
+            <input type="text" class="form-control" name="q" placeholder="Order #, PO #, customer..." value="<?= e($q) ?>"></div>
         </div>
         <div class="col-sm-6 col-md-2">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Customer</label>
-            <select class="form-select form-select-sm" name="customer_id" aria-label="Filter by customer">
+            <select class="form-select form-select-sm" name="customer_id">
                 <option value="">All Customers</option>
                 <?php foreach ($customers as $c): ?><option value="<?= $c['id'] ?>" <?= $customerFilter==(int)$c['id']?'selected':'' ?>><?= e($c['customer_name']) ?></option><?php endforeach; ?>
             </select>
         </div>
         <div class="col-sm-6 col-md-2">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Site</label>
-            <select class="form-select form-select-sm" name="site_id" aria-label="Filter by site">
+            <select class="form-select form-select-sm" name="site_id">
                 <option value="">All Sites</option>
                 <?php foreach (($sites ?? []) as $st): ?>
                 <option value="<?= (int)$st['id'] ?>" <?= (int)($siteFilter ?? 0)===(int)$st['id']?'selected':'' ?>><?= e($st['site_name']) ?><?= !empty($st['site_code']) ? ' ('.e($st['site_code']).')' : '' ?></option>
@@ -67,7 +67,7 @@ function ukDateSO(?string $d): string { if (!$d || $d==='0000-00-00') return 'â€
         </div>
         <div class="col-sm-6 col-md-2">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Status</label>
-            <select class="form-select form-select-sm" name="status" aria-label="Filter by order status">
+            <select class="form-select form-select-sm" name="status">
                 <option value="">All Statuses</option>
                 <?php foreach (['draft','confirmed','reserved','partially_dispatched','dispatched','invoiced','completed','cancelled'] as $st): ?>
                 <option value="<?= $st ?>" <?= $status===$st?'selected':'' ?>><?= ucwords(str_replace('_',' ',$st)) ?></option>
@@ -76,7 +76,7 @@ function ukDateSO(?string $d): string { if (!$d || $d==='0000-00-00') return 'â€
         </div>
         <div class="col-sm-6 col-md-2">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Payment</label>
-            <select class="form-select form-select-sm" name="payment_status" aria-label="Filter by payment status">
+            <select class="form-select form-select-sm" name="payment_status">
                 <option value="">All</option>
                 <?php foreach (['pending','part_paid','paid','overdue'] as $ps): ?>
                 <option value="<?= $ps ?>" <?= $paymentStatus===$ps?'selected':'' ?>><?= ucwords(str_replace('_',' ',$ps)) ?></option>
@@ -85,7 +85,7 @@ function ukDateSO(?string $d): string { if (!$d || $d==='0000-00-00') return 'â€
         </div>
         <div class="col-sm-6 col-md-1">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Reserved</label>
-            <select class="form-select form-select-sm" name="stock_reserved" aria-label="Filter by stock reservation">
+            <select class="form-select form-select-sm" name="stock_reserved">
                 <option value="">All</option>
                 <option value="1" <?= $stockReserved==='1'?'selected':'' ?>>Yes</option>
                 <option value="0" <?= $stockReserved==='0'?'selected':'' ?>>No</option>
@@ -117,7 +117,7 @@ function ukDateSO(?string $d): string { if (!$d || $d==='0000-00-00') return 'â€
                     <?php if (!empty($so['city'])): ?><div class="text-muted" style="font-size:0.72rem;"><?= e($so['city']) ?></div><?php endif; ?>
                 </td>
                 <td><?= e($so['site_name'] ?? 'â€”') ?></td>
-                <td><?= e($so['customer_po_number'] ?? 'â€”') ?><?php if (!empty($so['customer_po_file'])): ?> <a aria-label="View uploaded PO" href="<?= \App\Core\Url::base() ?>/<?= e($so['customer_po_file']) ?>" target="_blank" title="View uploaded PO"><i class="bi bi-paperclip"></i></a><?php endif; ?></td>
+                <td><?= e($so['customer_po_number'] ?? 'â€”') ?><?php if (!empty($so['customer_po_file'])): ?> <a href="<?= \App\Core\Url::base() ?>/<?= e($so['customer_po_file']) ?>" target="_blank" title="View uploaded PO"><i class="bi bi-paperclip"></i></a><?php endif; ?></td>
                 <td><?= ukDateSO($so['order_date']) ?></td>
                 <td><?= ukDateSO($so['required_delivery_date']) ?></td>
                 <td><strong>Â£<?= number_format((float)$so['total_amount'],2) ?></strong></td>
@@ -126,9 +126,9 @@ function ukDateSO(?string $d): string { if (!$d || $d==='0000-00-00') return 'â€
                 <td><?php if ($so['stock_reserved']): ?><span class="badge bg-success">Yes</span><?php else: ?><span class="badge bg-secondary">No</span><?php endif; ?></td>
                 <td>
                     <div class="d-flex gap-1">
-                        <a aria-label="View" href="<?= \App\Core\Url::base() ?>/sales-order/<?= $so['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/sales-order/<?= $so['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('sales_orders','edit') && !in_array($so['status'],['completed','cancelled','invoiced','void'])): ?>
-                        <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/sales-order/<?= $so['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/sales-order/<?= $so['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
                         <?php endif; ?>
                         <?php if (!in_array($so['status'],['void'],true)): ?>
                         <?php $moduleSlug='sales_orders'; $recordId=(int)$so['id']; $recordLabel=$so['order_number']??('SO #'.$so['id']); require __DIR__.'/../partials/void_button.php'; ?>

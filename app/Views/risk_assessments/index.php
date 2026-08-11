@@ -33,7 +33,7 @@ function ukDateRisk(?string $d): string { if (!$d || $d==='0000-00-00') return '
                     <div class="d-flex gap-1">
                         <a href="<?= \App\Core\Url::base() ?>/risk-assessment/<?= $r['id'] ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('risk_assessments','edit')): ?><a href="<?= \App\Core\Url::base() ?>/risk-assessment/<?= $r['id'] ?>/edit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a><?php endif; ?>
-                        <?php if (hasAccess('risk_assessments','delete') && $r['status'] !== 'void'): ?><?php $moduleSlug='risk_assessments'; $recordId=(int)$r['id']; $recordLabel=$r['risk_number']; require __DIR__.'/../partials/void_button.php'; ?><?php endif; ?>
+                        <?php if (hasAccess('risk_assessments','void') && $r['status'] !== 'void'): ?><?php $moduleSlug='risk_assessments'; $recordId=(int)$r['id']; $recordLabel=$r['risk_number']; $voidButtonRequiredAction='void'; require __DIR__.'/../partials/void_button.php'; unset($voidButtonRequiredAction); ?><?php endif; ?>
                     </div>
                 </td>
             </tr>

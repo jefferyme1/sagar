@@ -80,15 +80,7 @@
         </div>
         <div class="col-md-3">
             <label class="form-label">Customer PO File (Upload)</label>
-            <?php
-              $saName = 'customer_po_file';
-              $saId = 'so_customer_po_file';
-              $saAccept = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
-              $saRequired = false;
-              $saInvalidClass = isset($errors['customer_po_file']) ? 'is-invalid' : '';
-              $saAriaLabel = 'Customer purchase order file';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?>
+            <input type="file" class="form-control <?= isset($errors['customer_po_file'])?'is-invalid':'' ?>" name="customer_po_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
             <?php if (isset($errors['customer_po_file'])): ?><div class="invalid-feedback"><?= e($errors['customer_po_file']) ?></div><?php endif; ?>
             <div class="form-text" style="font-size:0.70rem;">PDF, JPG, PNG, DOC, XLS — max 10MB</div>
         </div>
@@ -184,7 +176,7 @@
                 </td>
                 <td><input type="number" class="form-control form-control-sm line-total" name="line_total_display[]" value="<?= e(number_format((float)($item['lt']??0),2,'.','')) ?>" readonly style="background:#f8fafc;"></td>
                 <td><input type="text" class="form-control form-control-sm" name="item_notes[]" value="<?= e($item['notes']??'') ?>" placeholder="Optional"></td>
-                <td><button aria-label="Remove" type="button" class="btn btn-sm btn-outline-danger remove-row-btn" title="Remove"><i class="bi bi-trash"></i></button></td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn" title="Remove"><i class="bi bi-trash"></i></button></td>
             </tr>
             <?php endforeach; ?>
             </tbody>

@@ -4,38 +4,10 @@
   <div class="d-flex gap-2"><?php if($row['invoice_type']==='proforma'): ?><a class="btn btn-success" href="<?= $base ?>/customer-invoice/create?proforma_id=<?= (int)$id ?>&type=final">Create final invoice</a><?php else: ?><a class="btn btn-outline-danger" href="<?= $base ?>/accounts/credit-note/create?customer_invoice_id=<?= (int)$id ?>">Create credit note</a><?php endif; ?><a class="btn btn-outline-primary" href="<?= $base ?>/customer-invoice/<?= (int)$id ?>/document"><i class="bi bi-file-earmark-text me-1"></i>Customer document</a><a class="btn btn-outline-primary" href="<?= $base ?>/communication/customer-invoice/<?= (int)$id ?>"><i class="bi bi-envelope me-1"></i>Email Invoice</a><?php if(($row['payment_status']??'draft')==='draft'): ?><a class="btn btn-primary" href="<?= $base ?>/customer-invoice/<?= (int)$id ?>/edit">Edit draft</a><?php endif; ?></div>
 </div>
 <?php if(!empty($linkedCreditNotes)): ?><div class="alert alert-warning"><strong>Linked credit notes:</strong> <?php foreach($linkedCreditNotes as $cn): ?><span class="ms-2"><?= e($cn['credit_number']) ?> (£<?= number_format((float)$cn['gross_amount'],2) ?>, <?= e($cn['status']) ?>)</span><?php endforeach; ?></div><?php endif; ?>
-
-<?php if (($row['invoice_type'] ?? '') === 'proforma'): ?>
-<div class="alert alert-info">
-  <strong>Proforma offer</strong> — batch/expiry can stay Pending until Goods Receiving.
-  Next: buy (PR), allocate stock, attach supplier invoice(s), then GRN → dispatch → final tax invoice.
-</div>
-<?php
-  $soId = (int)($row['sales_order_id'] ?? 0);
-  if ($soId > 0):
-?>
-<div class="form-card mb-3">
-  <div class="section-heading">Fulfilment next steps</div>
-  <div class="d-flex flex-wrap gap-2">
-    <a class="btn btn-sm btn-outline-secondary" href="<?= $base ?>/sales-order/<?= $soId ?>">Open Sales Order deal board</a>
-    <?php if (hasAccess('purchase_requests', 'create')): ?>
-    <a class="btn btn-sm btn-warning" href="<?= $base ?>/purchase-request/create?sales_order_id=<?= $soId ?>">Create Purchase Request</a>
-    <?php endif; ?>
-    <?php if (hasAccess('supplier_invoices', 'create')): ?>
-    <a class="btn btn-sm btn-outline-primary" href="<?= $base ?>/supplier-invoice/create?sales_order_id=<?= $soId ?>">Attach supplier invoice</a>
-    <?php endif; ?>
-    <?php if (hasAccess('goods_receivings', 'create')): ?>
-    <a class="btn btn-sm btn-outline-secondary" href="<?= $base ?>/goods-receiving/create">Goods receiving (batch/expiry)</a>
-    <?php endif; ?>
-  </div>
-</div>
-<?php endif; ?>
-<?php endif; ?>
-
 <div class="form-card mb-3">
   <div class="row g-3">
     <div class="col-md-3"><span class="text-muted">Customer PO</span><div><?= e($row['customer_po_number']?:'—') ?></div></div>
-    <div class="col-md-3"><span class="text-muted">Sales order</span><div><?php if(!empty($row['sales_order_id'])): ?><a href="<?= $base ?>/sales-order/<?= (int)$row['sales_order_id'] ?>"><?= e($row['order_number']?:'#'.$row['sales_order_id']) ?></a><?php else: ?><?= e($row['order_number']?:'—') ?><?php endif; ?></div></div>
+    <div class="col-md-3"><span class="text-muted">Sales order</span><div><?= e($row['order_number']?:'—') ?></div></div>
     <div class="col-md-3"><span class="text-muted">Invoice date</span><div><?= e($row['invoice_date']) ?></div></div>
     <div class="col-md-3"><span class="text-muted">Payment terms / due</span><div><?= e($row['payment_terms_label']??'—') ?> · <?= e($row['due_date']?:'—') ?></div></div>
     <div class="col-md-3"><span class="text-muted">Status</span><div><?= e(ucfirst($row['payment_status'])) ?></div></div>

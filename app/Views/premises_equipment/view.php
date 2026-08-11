@@ -82,7 +82,9 @@ $terminal = in_array($asset['status'] ?? '', ['removed', 'sold', 'replaced'], tr
   $moduleSlug = 'premises_equipment';
   $recordId = (int)$c['id'];
   $recordLabel = 'Calibration #' . $c['id'] . ' ' . ($c['calibration_date'] ?? '');
+  $voidButtonRequiredAction = 'void';
   require __DIR__ . '/../partials/void_button.php';
+  unset($voidButtonRequiredAction);
   ?>
 <?php endif; ?>
 </td>

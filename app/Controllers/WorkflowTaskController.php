@@ -57,7 +57,7 @@ class WorkflowTaskController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('workflow_tasks', 'delete');
+            $this->requireAccess('workflow_tasks', 'void');
             $result = $m->void((int)$_POST['void_id'], trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Task voided. Record retained for audit.');

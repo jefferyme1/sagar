@@ -49,19 +49,6 @@ $closed = in_array($status, ['completed','void','cancelled'], true);
       <?php if (isset($row['source_qty_available'])): ?><br><small class="text-muted">Source available now: <?= number_format((float)$row['source_qty_available'],2) ?></small><?php endif; ?>
     </dd>
     <dt class="col-sm-3">Quantity</dt><dd class="col-sm-9"><?= number_format((float)$row['quantity'],2) ?></dd>
-    <dt class="col-sm-3">Purpose</dt>
-    <dd class="col-sm-9">
-      <?= e(StockTransfer::PURPOSES[$row['purpose'] ?? 'wholesale_site_transfer'] ?? ($row['purpose'] ?? 'Wholesale site transfer')) ?>
-      <?php if (!empty($row['requires_rp_approval'])): ?>
-        <span class="badge bg-warning text-dark ms-1">RP recommended</span>
-      <?php else: ?>
-        <span class="badge bg-secondary ms-1">Warehouse / QA OK for routine ambient</span>
-      <?php endif; ?>
-    </dd>
-    <?php if (!empty($row['supplier_invoice_id'])): ?>
-    <dt class="col-sm-3">Supplier invoice</dt>
-    <dd class="col-sm-9"><a href="<?= \App\Core\Url::base() ?>/supplier-invoice/<?= (int)$row['supplier_invoice_id'] ?>">#<?= (int)$row['supplier_invoice_id'] ?></a></dd>
-    <?php endif; ?>
     <dt class="col-sm-3">Reason</dt><dd class="col-sm-9"><?= nl2br(e($row['reason'])) ?></dd>
     <dt class="col-sm-3">Transport / Temp</dt><dd class="col-sm-9"><?= e($row['transport_method']?:'—') ?> / <?= e(StockTransfer::TEMP_REQ[$row['temperature_requirement']] ?? $row['temperature_requirement']) ?></dd>
     <dt class="col-sm-3">Requested / Approved</dt><dd class="col-sm-9"><?= e($row['requested_by_name']?:'—') ?> / <?= e($row['approved_by_name']?:'—') ?> on <?= e($row['approval_date']?:'—') ?></dd>

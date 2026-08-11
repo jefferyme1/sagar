@@ -24,14 +24,7 @@
 </div>
 <input type="hidden" name="approval_status" value="<?= e($d['status'] ?? $doc['status']) ?>">
 <div class="col-md-3"><label class="form-label">Superseded By</label><select class="form-select" name="superseded_by_id"><option value="">— None —</option><?php foreach ($allDocs as $ad): ?><option value="<?= $ad['id'] ?>" <?= $d['superseded_by_id']==$ad['id']?'selected':'' ?>><?= e($ad['document_number']) ?> v<?= e($ad['version']) ?></option><?php endforeach; ?></select></div>
-<div class="col-md-3"><label class="form-label">File</label><?php if (!empty($doc['file_path'])): ?><div class="mb-1"><a href="<?= e(fileUrl($doc['file_path'])) ?>" target="_blank">Current file — View</a></div><?php endif; ?><?php
-  $saName = 'doc_file';
-  $saId = 'document_control_edit_file';
-  $saAccept = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png';
-  $saRequired = false;
-  $saAriaLabel = 'Document control file';
-  require __DIR__ . '/../partials/smart_attachment.php';
-?></div>
+<div class="col-md-3"><label class="form-label">File</label><?php if (!empty($doc['file_path'])): ?><div class="mb-1"><a href="<?= e(fileUrl($doc['file_path'])) ?>" target="_blank">Current file — View</a></div><?php endif; ?><input type="file" class="form-control" name="doc_file"></div>
 </div></div>
 <p class="small text-muted mb-3">Moving status to <strong>Approved</strong> / <strong>Effective</strong> requires an electronic signature below.</p>
 <?php $esignSignatures = $esignSignatures ?? []; $esignRequired = false; require __DIR__ . '/../partials/esign_fields.php'; ?>

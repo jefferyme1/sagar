@@ -39,7 +39,7 @@ $id = (int)($id ?? $job['id'] ?? 0);
     <?php if ($canEdit && !empty($nextStatuses)): ?>
     <div class="form-card">
       <div class="section-heading">Advance status</div>
-      <p class="small text-muted mb-2">draft→validated|failed; validated→imported|failed. Create validates automatically. Void via SoftLifecycle. No live entity write on imported.</p>
+      <p class="small text-muted mb-2">draft→validated|failed; validated→imported|failed. Create validates automatically. Void via SoftLifecycle. Products and Batch/Stock write live rows on Imported (via Product Master / stock receipt ledger).</p>
       <?php foreach ($nextStatuses as $to): ?>
       <form method="POST" class="mb-2 border rounded p-2">
         <?php csrfField(); ?>

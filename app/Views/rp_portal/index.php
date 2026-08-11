@@ -1,12 +1,6 @@
 <?php
 $base = \App\Core\Url::base();
 $kpiMeta = [
-    'partner_dossiers_pending_rp' => [
-        'label' => 'Partner Dossiers Awaiting RP',
-        'icon' => 'bi-person-check',
-        'href' => $base . '/qualification?queue=awaiting_rp',
-        'tone' => 'bg-warning-soft',
-    ],
     'open_capas' => ['label' => 'Open CAPAs', 'icon' => 'bi-wrench', 'href' => $base . '/capa', 'tone' => 'bg-warning-soft'],
     'open_deviations' => ['label' => 'Open Deviations', 'icon' => 'bi-exclamation-triangle', 'href' => $base . '/deviation', 'tone' => 'bg-danger-soft'],
     'open_recalls' => ['label' => 'Open Recalls', 'icon' => 'bi-megaphone', 'href' => $base . '/recall', 'tone' => 'bg-danger-soft'],
@@ -18,16 +12,13 @@ $kpiMeta = [
 $errors = $errors ?? [];
 $d = $d ?? ['staff_user_id' => 0, 'subject' => '', 'summary' => ''];
 $staffUsers = $staffUsers ?? [];
-$showPartnerPending = !empty($showPartnerPending);
-$partnerPendingQueue = $partnerPendingQueue ?? [];
-$partnerPendingCount = (int)($kpis['partner_dossiers_pending_rp'] ?? 0);
 ?>
 <?php flash('flash_success'); flash('flash_error'); ?>
 
 <div class="page-header">
   <div>
     <h1><i class="bi bi-person-badge me-2"></i>RP Portal</h1>
-    <p class="text-muted mb-0" style="max-width:40rem">Responsible Person dashboard — partner dossier review, open quality actions, cold-chain disposition, training and licence watch-list.</p>
+    <p class="text-muted mb-0" style="max-width:40rem">Responsible Person dashboard — open quality actions, cold-chain disposition, training and licence watch-list.</p>
   </div>
 </div>
 
@@ -51,63 +42,6 @@ $partnerPendingCount = (int)($kpis['partner_dossiers_pending_rp'] ?? 0);
   </a>
 <?php endforeach; ?>
 </section>
-
-<?php if ($showPartnerPending): ?>
-<div class="table-card mb-4" id="rp-partner-pending-queue">
-  <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-    <span><i class="bi bi-hourglass-split me-2 text-warning"></i>Partner dossiers awaiting RP</span>
-    <a href="<?= e($base . '/qualification?queue=awaiting_rp') ?>" class="btn btn-sm btn-outline-secondary">View all</a>
-  </div>
-  <div class="table-responsive">
-    <table class="table" style="font-size:0.83rem;">
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Partner</th>
-          <th>Dossier</th>
-          <th>Submitted / awaiting</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-      <?php if ($partnerPendingCount === 0 || empty($partnerPendingQueue)): ?>
-        <tr>
-          <td colspan="5" class="text-center text-muted py-4">No partner dossiers awaiting RP approval</td>
-        </tr>
-      <?php else: ?>
-        <?php foreach ($partnerPendingQueue as $row):
-          $partyType = (string)($row['party_type'] ?? '');
-          $typeLabel = $partyType === 'customer' ? 'Customer' : ($partyType === 'supplier' ? 'Supplier' : ucfirst($partyType ?: '—'));
-          $partnerName = trim((string)($row['customer_name'] ?? '')) !== ''
-              ? (string)$row['customer_name']
-              : (trim((string)($row['company_name'] ?? '')) !== '' ? (string)$row['company_name'] : '—');
-          $dossierRef = trim((string)($row['qualification_number'] ?? ''));
-          $submittedAt = (string)($row['submitted_at'] ?? '');
-          $submittedHint = ($submittedAt !== '' && !str_starts_with($submittedAt, '0000-00-00'))
-              ? ('Submitted ' . $submittedAt)
-              : 'Awaiting RP approval';
-          if (!empty($row['submitted_by_name'])) {
-              $submittedHint .= ' · by ' . (string)$row['submitted_by_name'];
-          }
-        ?>
-        <tr>
-          <td><span class="badge bg-light text-dark border"><?= e($typeLabel) ?></span></td>
-          <td class="fw-semibold"><?= e($partnerName) ?></td>
-          <td><?= $dossierRef !== '' ? e($dossierRef) : '—' ?></td>
-          <td class="text-muted"><?= e($submittedHint) ?></td>
-          <td class="text-nowrap">
-            <a class="btn btn-sm btn-outline-primary" href="<?= e($base . '/qualification/' . (int)($row['id'] ?? 0)) ?>">
-              <i class="bi bi-eye me-1"></i>Review
-            </a>
-          </td>
-        </tr>
-        <?php endforeach; ?>
-      <?php endif; ?>
-      </tbody>
-    </table>
-  </div>
-</div>
-<?php endif; ?>
 
 <div class="row g-3">
   <div class="col-lg-5">

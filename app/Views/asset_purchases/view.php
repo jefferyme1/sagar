@@ -5,7 +5,7 @@ function apvg($n){return '£'.number_format((float)$n,2);}
 flash('flash_success'); flash('flash_error');
 $st = (string)($row['status'] ?? 'draft');
 $canEdit = hasAccess('asset_purchases', 'edit');
-$canVoid = hasAccess('asset_purchases', 'delete');
+$canVoid = hasAccess('asset_purchases', 'void');
 $nextStatuses = $nextStatuses ?? [];
 ?>
 <div class="page-header">

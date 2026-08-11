@@ -3,7 +3,9 @@
 /** @var list<array> $lines */
 /** @var array $types */
 /** @var array $retention */
-$fileUrl = !empty($row['file_path']) ? fileUrl($row['file_path']) : '';
+$fileUrl = !empty($row['file_path'])
+    ? (\App\Core\Url::base() . '/file?path=' . rawurlencode($row['file_path']))
+    : '';
 ?>
 <?php flash('flash_success'); flash('flash_error'); ?>
 
@@ -12,12 +14,9 @@ $fileUrl = !empty($row['file_path']) ? fileUrl($row['file_path']) : '';
     <h1><i class="bi bi-archive me-2"></i><?= e($row['document_number']) ?></h1>
     <p class="text-muted small mb-0"><?= e($types[$row['document_type']] ?? $row['document_type']) ?> · <?= e($row['title']) ?></p>
   </div>
-  <div class="d-flex gap-2 flex-wrap">
-    <?php if ($fileUrl && $fileUrl !== '#'): ?>
+  <div class="d-flex gap-2">
+    <?php if ($fileUrl): ?>
     <a class="btn btn-primary btn-sm" href="<?= e($fileUrl) ?>" target="_blank"><i class="bi bi-file-earmark-pdf me-1"></i>Open PDF/scan</a>
-    <?php endif; ?>
-    <?php if (($row['status'] ?? '') === 'active' && hasAccess('historic_documents', 'edit')): ?>
-    <a class="btn btn-outline-primary btn-sm" href="<?= \App\Core\Url::to('historic_document_edit', ['id' => $row['id']]) ?>"><i class="bi bi-pencil me-1"></i>Edit</a>
     <?php endif; ?>
     <a class="btn btn-outline-secondary btn-sm" href="<?= \App\Core\Url::to('historic_documents') ?>">Back</a>
   </div>
@@ -32,10 +31,9 @@ $fileUrl = !empty($row['file_path']) ? fileUrl($row['file_path']) : '';
 
 <div class="form-card mb-3">
   <div class="row g-2" style="font-size:0.9rem;">
-    <div class="col-md-3"><strong>Reference:</strong> <?= e($row['reference_number'] ?: '—') ?></div>
-    <div class="col-md-3"><strong>Amount:</strong> <?= isset($row['gross_amount']) && $row['gross_amount'] !== null && $row['gross_amount'] !== '' ? '£' . number_format((float)$row['gross_amount'], 2) : '—' ?></div>
-    <div class="col-md-3"><strong>Party:</strong> <?= e($row['party_name'] ?: '—') ?> <span class="text-muted">(<?= e($row['party_type']) ?>)</span></div>
-    <div class="col-md-3"><strong>Site:</strong> <?= e($row['site_name'] ?? '—') ?></div>
+    <div class="col-md-4"><strong>Reference:</strong> <?= e($row['reference_number'] ?: '—') ?></div>
+    <div class="col-md-4"><strong>Party:</strong> <?= e($row['party_name'] ?: '—') ?> <span class="text-muted">(<?= e($row['party_type']) ?>)</span></div>
+    <div class="col-md-4"><strong>Site:</strong> <?= e($row['site_name'] ?? '—') ?></div>
     <div class="col-md-6"><strong>Source note:</strong> <?= e($row['source_note'] ?: '—') ?></div>
     <div class="col-md-6"><strong>Loaded by:</strong> <?= e($row['created_by_name'] ?? '—') ?></div>
     <?php if (!empty($row['sha256'])): ?>

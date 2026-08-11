@@ -64,10 +64,17 @@ $pct = (int)($completeness['percent'] ?? 0);
       <?php endforeach; ?>
     </div>
     <?php endif; ?>
-    <?php if (hasAccess('inspection_packs', 'delete') && $pack['status'] !== 'void'): ?>
+    <?php if (hasAccess('inspection_packs', 'void') && $pack['status'] !== 'void'): ?>
     <div class="form-card">
       <div class="section-heading">Void</div>
-      <?php $moduleSlug = 'inspection_packs'; $recordId = (int)$id; $recordLabel = $pack['pack_number']; require __DIR__ . '/../partials/void_button.php'; ?>
+      <?php
+      $moduleSlug = 'inspection_packs';
+      $recordId = (int)$id;
+      $recordLabel = $pack['pack_number'];
+      $voidButtonRequiredAction = 'void';
+      require __DIR__ . '/../partials/void_button.php';
+      unset($voidButtonRequiredAction);
+      ?>
     </div>
     <?php endif; ?>
   </div>

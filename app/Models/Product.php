@@ -33,9 +33,35 @@ class Product extends Model
         $params = [];
 
         if (!empty($filters['q'])) {
-            $like    = "%{$filters['q']}%";
-            $where[] = "(p.name LIKE ? OR p.sku LIKE ? OR p.generic_name LIKE ? OR p.brand LIKE ?)";
-            $params  = array_merge($params, [$like, $like, $like, $like]);
+            $q = trim((string)$filters['q']);
+            $like = '%' . $q . '%';
+            $digits = preg_replace('/\D+/', '', $q) ?? '';
+            $barcodeCandidates = [];
+            if ($digits !== '' && strlen($digits) >= 8 && strlen($digits) <= 14) {
+                $barcodeCandidates = array_values(array_unique(array_filter([
+                    $digits,
+                    str_pad($digits, 14, '0', STR_PAD_LEFT),
+                    ltrim($digits, '0'),
+                ], static fn($v) => $v !== '')));
+            }
+            // Name / SKU / brand / barcode (exact GTIN variants when query looks numeric)
+            $parts = [
+                'p.name LIKE ?',
+                'p.sku LIKE ?',
+                'p.generic_name LIKE ?',
+                'p.brand LIKE ?',
+                'p.barcode LIKE ?',
+            ];
+            $params = array_merge($params, [$like, $like, $like, $like, $like]);
+            if ($digits !== '' && strlen($digits) >= 8) {
+                $parts[] = 'p.sku = ?';
+                $params[] = $digits;
+            }
+            foreach ($barcodeCandidates as $bc) {
+                $parts[] = 'p.barcode = ?';
+                $params[] = $bc;
+            }
+            $where[] = '(' . implode(' OR ', $parts) . ')';
         }
         if (!empty($filters['category'])) {
             $where[]  = "p.category = ?";
@@ -110,26 +136,133 @@ class Product extends Model
         return $stmt->fetch() ?: null;
     }
 
-    /** Lightweight typeahead for line-item product entry. */
+    /** Lightweight typeahead for line-item product entry (name / SKU / barcode). */
     public function suggest(string $q, int $limit = 15): array
     {
         $q = trim($q);
         if ($q === '') {
             return [];
         }
+        $limit = max(1, min(25, $limit));
         $like = '%' . $q . '%';
+        $digits = preg_replace('/\D+/', '', $q) ?? '';
+        $barcodeCandidates = [];
+        if ($digits !== '' && strlen($digits) >= 8 && strlen($digits) <= 14) {
+            $barcodeCandidates = array_values(array_unique(array_filter([
+                $digits,
+                str_pad($digits, 14, '0', STR_PAD_LEFT),
+                ltrim($digits, '0'),
+            ], static fn($v) => $v !== '')));
+        }
+
+        $matchSql = 'name LIKE ? OR sku LIKE ? OR generic_name LIKE ? OR brand LIKE ? OR barcode LIKE ?';
+        $params = [$like, $like, $like, $like, $like];
+        if ($digits !== '' && strlen($digits) >= 8) {
+            $matchSql .= ' OR sku = ?';
+            $params[] = $digits;
+            if ($digits !== $q) {
+                $matchSql .= ' OR sku = ?';
+                $params[] = $q;
+            }
+        }
+        if ($barcodeCandidates) {
+            $matchSql .= ' OR barcode IN (' . implode(',', array_fill(0, count($barcodeCandidates), '?')) . ')';
+            foreach ($barcodeCandidates as $bc) {
+                $params[] = $bc;
+            }
+        }
+
+        $primaryBarcode = $barcodeCandidates[0] ?? $digits;
         $stmt = $this->db->prepare(
-            "SELECT id, name, sku, generic_name, brand, form, strength, pack_size,
+            "SELECT id, name, sku, barcode, generic_name, brand, manufacturer, form, strength, pack_size,
                     cost_price, selling_price, vat_rate, status,
                     " . self::AVAILABLE_QTY_SQL . " AS available_qty
              FROM products p
              WHERE status = 'active'
-               AND (name LIKE ? OR sku LIKE ? OR generic_name LIKE ? OR brand LIKE ?)
-             ORDER BY name ASC
-             LIMIT " . max(1, min(25, $limit))
+               AND ({$matchSql})
+             ORDER BY
+               CASE
+                 WHEN sku = ? OR sku = ? THEN 0
+                 WHEN barcode = ? THEN 1
+                 WHEN barcode LIKE ? THEN 2
+                 WHEN sku LIKE ? THEN 3
+                 ELSE 4
+               END,
+               name ASC
+             LIMIT {$limit}"
         );
-        $stmt->execute([$like, $like, $like, $like]);
+        $stmt->execute(array_merge(
+            $params,
+            [$q, $digits !== '' ? $digits : $q, $primaryBarcode !== '' ? $primaryBarcode : $q, $like, $like]
+        ));
         return $stmt->fetchAll();
+    }
+
+    /**
+     * Match Product Master by barcode / GTIN (exact, 14-digit padded, or unpadded variants).
+     */
+    public function findByBarcode(string $barcode): ?array
+    {
+        $barcode = trim($barcode);
+        if ($barcode === '') {
+            return null;
+        }
+        $digits = preg_replace('/\D+/', '', $barcode) ?? '';
+        $candidates = array_values(array_unique(array_filter([
+            $barcode,
+            $digits,
+            $digits !== '' ? str_pad($digits, 14, '0', STR_PAD_LEFT) : '',
+            ($digits !== '' && strlen($digits) > 1) ? ltrim($digits, '0') : '',
+        ], static fn($v) => $v !== '')));
+        if (!$candidates) {
+            return null;
+        }
+        $placeholders = implode(',', array_fill(0, count($candidates), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT id, name, sku, barcode, manufacturer, brand, generic_name,
+                    strength, form, pack_size, category, unit, status
+             FROM products
+             WHERE barcode IN ({$placeholders})
+             ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, id ASC
+             LIMIT 1"
+        );
+        $stmt->execute($candidates);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    public function findBySku(string $sku): ?array
+    {
+        $sku = trim($sku);
+        if ($sku === '') {
+            return null;
+        }
+        $digits = preg_replace('/\D+/', '', $sku) ?? '';
+        $candidates = array_values(array_unique(array_filter([
+            $sku,
+            $digits !== '' && $digits !== $sku ? $digits : '',
+        ], static fn($v) => $v !== '')));
+        $placeholders = implode(',', array_fill(0, count($candidates), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT * FROM products WHERE sku IN ({$placeholders})
+             ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, id ASC
+             LIMIT 1"
+        );
+        $stmt->execute($candidates);
+        return $stmt->fetch() ?: null;
+    }
+
+    public function barcodeExists(string $barcode, int $excludeId = 0): bool
+    {
+        // Same candidate matching as findByBarcode (EAN-13 vs GTIN-14 equivalents).
+        $row = $this->findByBarcode($barcode);
+        if (!$row) {
+            return false;
+        }
+        if ($excludeId > 0 && (int)$row['id'] === $excludeId) {
+            return false;
+        }
+        return true;
     }
 
     public function findWithSupplier(int $id): ?array

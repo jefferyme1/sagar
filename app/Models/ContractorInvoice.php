@@ -101,9 +101,6 @@ class ContractorInvoice extends Model
   if (in_array($from, ['paid', 'part_paid', 'exported'], true)) {
    return ['ok' => false, 'message' => "Cannot void an invoice that is {$from}."];
   }
-  if (!empty($row['paid_date']) || trim((string)($row['bank_reference'] ?? '')) !== '') {
-   return ['ok' => false, 'message' => 'Cannot void an invoice that has paid date or bank reference evidence. Clear payment posting in Accounts first.'];
-  }
   $result = SoftLifecycle::void(
    'contractor_invoices',
    $id,

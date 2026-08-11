@@ -44,7 +44,7 @@ class SecureCredentialController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('secure_credentials', 'delete');
+            $this->requireAccess('secure_credentials', 'void');
             $result = $m->voidRecord($id, trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Credential revoked. Encrypted secret retained; never logged.');

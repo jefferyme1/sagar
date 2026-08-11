@@ -5,6 +5,7 @@ function civgbp($n){return '£'.number_format((float)$n,2);}
 flash('flash_success'); flash('flash_error');
 $nextStatuses = $nextStatuses ?? [];
 $canEdit = hasAccess('contractor_invoices', 'edit');
+$canVoid = hasAccess('contractor_invoices', 'void');
 $status = (string)($row['status'] ?? '');
 ?>
 <div class="page-header">
@@ -44,7 +45,7 @@ $status = (string)($row['status'] ?? '');
 </div>
 <?php endif; ?>
 
-<?php if ($canEdit && !in_array($status, ['void','cancelled','paid','part_paid','exported'], true)): ?>
+<?php if ($canVoid && !in_array($status, ['void','cancelled','paid','part_paid','exported'], true)): ?>
 <div class="form-card mt-3">
   <div class="section-heading">Void</div>
   <p class="small text-muted mb-2">SoftLifecycle void with mandatory reason. No hard delete.</p>

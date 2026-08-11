@@ -30,7 +30,7 @@
             </form>
             <?php endforeach; ?>
           <?php endif; ?>
-          <?php if ($st !== 'void' && hasAccess('tax_categories', 'delete')): ?>
+          <?php if ($st !== 'void' && hasAccess('tax_categories', 'void')): ?>
             <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#voidTax<?= (int)$r['id'] ?>">Void</button>
             <div class="modal fade" id="voidTax<?= (int)$r['id'] ?>" tabindex="-1">
               <div class="modal-dialog"><div class="modal-content">

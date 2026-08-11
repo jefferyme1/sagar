@@ -173,8 +173,6 @@ class SupplierController extends Controller
             'payment_terms'             => '30 days',
             'default_payment_terms_code'=> 'net_30',
             'credit_limit'              => '',
-            'direct_debit_day'          => '',
-            'credit_warning_pct'        => '80',
             'notes'                     => '',
             'status'                    => 'active',
         ];
@@ -326,8 +324,6 @@ class SupplierController extends Controller
             'payment_terms'             => $supplier['payment_terms']            ?? '30 days',
             'default_payment_terms_code'=> $supplier['default_payment_terms_code'] ?? 'net_30',
             'credit_limit'              => $supplier['credit_limit']             ?? '',
-            'direct_debit_day'          => $supplier['direct_debit_day']         ?? '',
-            'credit_warning_pct'        => $supplier['credit_warning_pct']       ?? '80',
             'notes'                     => $supplier['notes']                    ?? '',
             'status'                    => $supplier['status']                   ?? 'active',
             'transport_arrangement'     => $supplier['transport_arrangement']    ?? 'per_order',

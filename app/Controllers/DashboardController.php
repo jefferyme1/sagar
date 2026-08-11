@@ -29,33 +29,17 @@ class DashboardController extends Controller
 
         $totalActiveSuppliers = 0;
         $pendingApprovals = 0;
-        $pendingCustomerApprovals = 0;
-        $pendingSupplierApprovals = 0;
-        $partnerApprovalsHref = '';
         $licenceExpiryWarnings = [];
         $expiringCount = 0;
         $overdueCapaCount = 0;
-        $pendingPartners = [];
+        $pendingSuppliers = [];
         $recentAudits = [];
         $expiredLicences = [];
         $soonLicences = [];
 
-        $canViewCustomers = $can('customers', 'view');
-        $canViewSuppliers = $can('suppliers', 'view');
-        $partnerApprovals = self::loadPendingPartnerApprovals(
-            $db,
-            $canViewCustomers,
-            $canViewSuppliers,
-            $can('reports', 'view')
-        );
-        $pendingApprovals = $partnerApprovals['total'];
-        $pendingCustomerApprovals = $partnerApprovals['customer_count'];
-        $pendingSupplierApprovals = $partnerApprovals['supplier_count'];
-        $partnerApprovalsHref = $partnerApprovals['href'];
-        $pendingPartners = $partnerApprovals['rows'];
-
-        if ($canViewSuppliers) {
+        if ($can('suppliers')) {
             $totalActiveSuppliers = (int)$db->query("SELECT COUNT(*) FROM suppliers WHERE status='active'")->fetchColumn();
+            $pendingApprovals     = (int)$db->query("SELECT COUNT(*) FROM suppliers WHERE approved_status='pending'")->fetchColumn();
             $licenceExpiryWarnings = getLicenceExpiryWarnings();
             $expiringCount = count($licenceExpiryWarnings);
             $overdueCapaCount = (int)$db->query(
@@ -63,6 +47,13 @@ class DashboardController extends Controller
                  WHERE capa_required=1 AND capa_status IN ('open','overdue')
                    AND (capa_due_date < CURDATE() OR capa_status='overdue')"
             )->fetchColumn();
+            $pendingSuppliers = $db->query(
+                "SELECT s.id, s.company_name, s.contact_name, s.email, s.onboarding_date, s.risk_level
+                 FROM suppliers s
+                 WHERE s.approved_status='pending'
+                 ORDER BY s.created_at ASC
+                 LIMIT 5"
+            )->fetchAll();
             $recentAudits = $db->query(
                 "SELECT sa.id, sa.supplier_id, sa.audit_date, sa.overall_rating, sa.report_reference,
                         sa.capa_status, s.company_name
@@ -345,7 +336,7 @@ class DashboardController extends Controller
                 'subtitle' => 'Trading and quality pulse for your role',
                 'items' => [
                     ['label' => 'Active suppliers', 'value' => $totalActiveSuppliers, 'href' => 'supplier', 'icon' => 'bi-buildings', 'tone' => 'primary', 'module' => 'suppliers', 'kpi' => 'active_suppliers'],
-                    ['label' => 'Partner approvals pending', 'value' => $pendingApprovals, 'href' => $partnerApprovalsHref, 'icon' => 'bi-hourglass-split', 'tone' => 'warning', 'module' => $canViewSuppliers ? 'suppliers' : 'customers', 'kpi' => 'pending_approvals'],
+                    ['label' => 'Pending approvals', 'value' => $pendingApprovals, 'href' => 'supplier?approved_status=pending', 'icon' => 'bi-hourglass-split', 'tone' => 'warning', 'module' => 'suppliers', 'kpi' => 'pending_approvals'],
                     ['label' => 'QMS CAPAs Open', 'value' => $qmsKpis['open_capas'], 'href' => 'capa', 'icon' => 'bi-wrench', 'tone' => 'danger', 'module' => 'capas', 'kpi' => 'open_capas'],
                     ['label' => 'Low stock SKUs', 'value' => $lowStockCount, 'href' => $can('reports') ? 'report/stock-levels?filter=low' : '', 'icon' => 'bi-box-seam', 'tone' => 'warning', 'module' => 'products', 'kpi' => 'low_stock'],
                 ],
@@ -363,31 +354,31 @@ class DashboardController extends Controller
         // Phase 1B.1 — one Start-here / role-priority item (not a second main KPI).
         // Eligible: qualifications view + (role rp OR active dated RP delegation). Do not use the global RP helper.
         $uid = (int)(Session::get('user_id') ?? 0);
-        $pendingRpPartnerCount = 0;
+        $pendingRpSupplierCount = 0;
         $showPendingRpItem = false;
         if ($uid > 0 && $can('qualifications', 'view')
             && ($role === 'rp' || AuthorityDelegationService::hasActiveRpDelegation($uid))
         ) {
-            $pendingRpPartnerCount = (new Qualification())->countPendingRpDossiers();
+            $pendingRpSupplierCount = (new Qualification())->countPendingRpSupplierDossiers();
             $showPendingRpItem = true;
         }
         if ($showPendingRpItem) {
             $already = false;
             foreach ($roleFocus['items'] as $it) {
-                if (($it['kpi'] ?? '') === 'pending_rp_partner_dossiers') {
+                if (($it['kpi'] ?? '') === 'pending_rp_supplier_dossiers') {
                     $already = true;
                     break;
                 }
             }
             if (!$already) {
                 array_unshift($roleFocus['items'], [
-                    'label' => 'Partner dossiers awaiting RP approval',
-                    'value' => $pendingRpPartnerCount,
+                    'label' => 'Supplier dossiers awaiting RP approval',
+                    'value' => $pendingRpSupplierCount,
                     'href' => 'qualification?dossier_status=pending_rp',
                     'icon' => 'bi-person-check',
                     'tone' => 'warning',
                     'module' => 'qualifications',
-                    'kpi' => 'pending_rp_partner_dossiers',
+                    'kpi' => 'pending_rp_supplier_dossiers',
                 ]);
             }
         }
@@ -406,9 +397,6 @@ class DashboardController extends Controller
             'pageTitle'              => 'Dashboard',
             'totalActiveSuppliers'   => $totalActiveSuppliers,
             'pendingApprovals'       => $pendingApprovals,
-            'pendingCustomerApprovals' => $pendingCustomerApprovals,
-            'pendingSupplierApprovals' => $pendingSupplierApprovals,
-            'partnerApprovalsHref'   => $partnerApprovalsHref,
             'totalInvoices'          => $totalInvoices,
             'outstandingValue'       => $outstandingValue,
             'expiringCount'          => $expiringCount,
@@ -423,7 +411,7 @@ class DashboardController extends Controller
             'expiringContractCount'  => $expiringContractCount,
             'expiredLicences'        => $expiredLicences,
             'soonLicences'           => $soonLicences,
-            'pendingPartners'        => $pendingPartners,
+            'pendingSuppliers'       => $pendingSuppliers,
             'recentAudits'           => $recentAudits,
             'recentInvoices'         => $recentInvoices,
             'recentActivity'         => $recentActivity,
@@ -434,77 +422,5 @@ class DashboardController extends Controller
             'roleFocus'              => $roleFocus,
             'suppressMainKpis'       => $suppressMainKpis,
         ]);
-    }
-
-    /**
-     * @return array{
-     *   total:int,
-     *   customer_count:int,
-     *   supplier_count:int,
-     *   href:string,
-     *   rows:list<array<string,mixed>>
-     * }
-     */
-    private static function loadPendingPartnerApprovals(
-        \PDO $db,
-        bool $canViewCustomers,
-        bool $canViewSuppliers,
-        bool $canViewReports
-    ): array {
-        $customerCount = 0;
-        $supplierCount = 0;
-        $union = [];
-
-        if ($canViewCustomers) {
-            $customerWhere = "c.approval_status='pending'
-                AND COALESCE(c.account_status,'active')='active'";
-            $customerCount = (int)$db->query(
-                "SELECT COUNT(*) FROM customers c WHERE {$customerWhere}"
-            )->fetchColumn();
-            $union[] = "SELECT c.id, 'customer' AS party_type, c.customer_name AS partner_name,
-                    c.main_contact_name AS contact_name, c.risk_rating AS risk_level,
-                    c.onboarding_date, c.created_at
-                FROM customers c
-                WHERE {$customerWhere}";
-        }
-
-        if ($canViewSuppliers) {
-            $supplierWhere = "s.approved_status='pending'
-                AND COALESCE(s.status,'active')='active'";
-            $supplierCount = (int)$db->query(
-                "SELECT COUNT(*) FROM suppliers s WHERE {$supplierWhere}"
-            )->fetchColumn();
-            $union[] = "SELECT s.id, 'supplier' AS party_type, s.company_name AS partner_name,
-                    s.contact_name, s.risk_level, s.onboarding_date, s.created_at
-                FROM suppliers s
-                WHERE {$supplierWhere}";
-        }
-
-        $rows = [];
-        if ($union !== []) {
-            $rows = $db->query(
-                'SELECT * FROM (' . implode(' UNION ALL ', $union) . ') pending_partners
-                 ORDER BY created_at ASC, party_type ASC, id ASC
-                 LIMIT 5'
-            )->fetchAll();
-        }
-
-        if ($canViewCustomers && $canViewSuppliers) {
-            $href = $canViewReports ? 'report/approval-pending' : '#partner-approval-queue';
-        } elseif ($canViewCustomers) {
-            $href = 'customer?approval_status=pending';
-        } elseif ($canViewSuppliers) {
-            $href = 'supplier?approved_status=pending';
-        } else {
-            $href = '';
-        }
-
-        return [
-            'total' => $customerCount + $supplierCount,
-            'customer_count' => $customerCount,
-            'supplier_count' => $supplierCount,
-            'href' => $href,
-            'rows' => $rows,
-        ];
     }
 }

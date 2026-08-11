@@ -9,17 +9,7 @@ class AccountsFinanceController extends Controller
     public function indexAction(): void
     {
         $this->requireAccess('accounts_finance','view'); $m=new AccountsFinance();
-        $credit = $m->supplierCreditSummary();
-        $this->render('accounts_finance/index',[
-            'pageTitle'=>'Accounts & Tax',
-            'kpis'=>$m->kpis(),
-            'payments'=>$m->paymentTracker(),
-            'vatRows'=>$m->vatRows(),
-            'contractorInvoices'=>$m->contractorInvoices(),
-            'taxCategories'=>$m->taxCategories(),
-            'assetPurchases'=>$m->assetPurchases(),
-            'creditRows'=>array_slice($credit, 0, 6),
-        ]);
+        $this->render('accounts_finance/index',['pageTitle'=>'Accounts & Tax','kpis'=>$m->kpis(),'payments'=>$m->paymentTracker(),'vatRows'=>$m->vatRows(),'contractorInvoices'=>$m->contractorInvoices(),'taxCategories'=>$m->taxCategories(),'assetPurchases'=>$m->assetPurchases()]);
     }
     public function paymentsAction(): void
     {
@@ -45,55 +35,6 @@ class AccountsFinanceController extends Controller
             'pageTitle' => 'Payment Tracker',
             'payments' => $m->paymentTracker(),
             'ledgerPayments' => $m->accountPayments(),
-        ]);
-    }
-
-    /** Rule-based cash flow + supplier credit cockpit (no AI). */
-    public function cashFlowAction(): void
-    {
-        $this->requireAccess('accounts_finance', 'view');
-        $m = new AccountsFinance();
-
-        if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['quick_credit_supplier_id'])) {
-            $this->verifyCsrf();
-            if (!hasAccess('suppliers', 'edit') && !hasAccess('accounts_finance', 'edit')) {
-                \App\Core\Session::flash('flash_error', 'You do not have permission to set supplier credit limits.');
-                $this->redirect('accounts_cash_flow');
-            }
-            $result = $m->updateSupplierCreditQuick((int)$_POST['quick_credit_supplier_id'], [
-                'credit_limit' => trim((string)($_POST['credit_limit'] ?? '')),
-                'direct_debit_day' => trim((string)($_POST['direct_debit_day'] ?? '')),
-                'credit_warning_pct' => trim((string)($_POST['credit_warning_pct'] ?? '80')),
-            ]);
-            \App\Core\Session::flash($result['ok'] ? 'flash_success' : 'flash_error', $result['message']);
-            $this->logActivity(
-                'UPDATE',
-                'Accounts & Tax',
-                $result['message'],
-                ['record_id' => (int)$_POST['quick_credit_supplier_id'], 'record_type' => 'supplier_credit', 'retention_flag' => 1]
-            );
-            $this->redirect('accounts_cash_flow');
-        }
-
-        $credit = $m->supplierCreditSummary();
-        $buckets = $m->cashFlowBuckets();
-        if (isset($_GET['export']) && $_GET['export'] === 'csv') {
-            $this->requireAccess('accounts_finance', 'export');
-            $this->csv('cash_flow_supplier_credit', $credit);
-        }
-        $tracked = array_values(array_filter($credit, static fn($r) => ($r['credit_limit'] ?? null) !== null && (float)$r['credit_limit'] > 0));
-        $this->render('accounts_finance/cash_flow', [
-            'pageTitle' => 'Cash Flow & Credit',
-            'breadcrumb' => [
-                ['label' => 'Accounts & Tax', 'url' => \App\Core\Url::to('accounts_finance')],
-                ['label' => 'Cash Flow & Credit'],
-            ],
-            'creditRows' => $credit,
-            'creditTracked' => $tracked,
-            'creditRemainingTotal' => array_sum(array_map(static fn($r) => (float)($r['credit_remaining'] ?? 0), $tracked)),
-            'creditUsedTotal' => array_sum(array_map(static fn($r) => (float)($r['credit_used'] ?? 0), $tracked)),
-            'buckets' => $buckets,
-            'guidelines' => $m->cashFlowGuidelines($credit),
         ]);
     }
     public function invoicePaymentAction(): void

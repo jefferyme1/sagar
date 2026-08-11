@@ -83,29 +83,13 @@
         </div>
         <div class="col-md-3">
             <label class="form-label">Supplier Confirmation File</label>
-            <?php
-              $saName = 'supplier_confirmation_file';
-              $saId = 'pr_supplier_confirmation_file';
-              $saAccept = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
-              $saRequired = false;
-              $saInvalidClass = isset($errors['supplier_confirmation_file']) ? 'is-invalid' : '';
-              $saAriaLabel = 'Supplier confirmation file';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?>
+            <input type="file" class="form-control <?= isset($errors['supplier_confirmation_file'])?'is-invalid':'' ?>" name="supplier_confirmation_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
             <?php if (isset($errors['supplier_confirmation_file'])): ?><div class="invalid-feedback"><?= e($errors['supplier_confirmation_file']) ?></div><?php endif; ?>
             <div class="form-text" style="font-size:0.70rem;">Upload confirmation (email, PO ack, etc.) — max 10MB</div>
         </div>
         <div class="col-md-3">
             <label class="form-label">Supplier Invoice File</label>
-            <?php
-              $saName = 'supplier_invoice_file';
-              $saId = 'pr_supplier_invoice_file';
-              $saAccept = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
-              $saRequired = false;
-              $saInvalidClass = isset($errors['supplier_invoice_file']) ? 'is-invalid' : '';
-              $saAriaLabel = 'Supplier invoice file';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?>
+            <input type="file" class="form-control <?= isset($errors['supplier_invoice_file'])?'is-invalid':'' ?>" name="supplier_invoice_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
             <?php if (isset($errors['supplier_invoice_file'])): ?><div class="invalid-feedback"><?= e($errors['supplier_invoice_file']) ?></div><?php endif; ?>
             <div class="form-text" style="font-size:0.70rem;">Upload invoice when received — max 10MB</div>
         </div>

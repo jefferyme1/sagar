@@ -47,16 +47,16 @@
           <td><span class="badge bg-<?= ($r['status'] ?? '') === 'active' ? 'success' : (($r['status'] ?? '') === 'void' ? 'dark' : 'secondary') ?>"><?= e(ucfirst($r['status'] ?? '')) ?></span></td>
           <td><?= (int)($r['usage_count'] ?? 0) ?></td>
           <td class="text-nowrap">
-            <a aria-label="View" class="btn btn-sm btn-outline-secondary" href="<?= \App\Core\Url::base() ?>/storage-profile/<?= (int)$r['id'] ?>" title="View"><i class="bi bi-eye"></i></a>
+            <a class="btn btn-sm btn-outline-secondary" href="<?= \App\Core\Url::base() ?>/storage-profile/<?= (int)$r['id'] ?>" title="View"><i class="bi bi-eye"></i></a>
             <?php if (hasAccess('storage_profiles', 'edit') && ($r['status'] ?? '') !== 'void'): ?>
-            <a aria-label="Edit" class="btn btn-sm btn-outline-secondary" href="<?= \App\Core\Url::base() ?>/storage-profile/<?= (int)$r['id'] ?>/edit" title="Edit"><i class="bi bi-pencil"></i></a>
+            <a class="btn btn-sm btn-outline-secondary" href="<?= \App\Core\Url::base() ?>/storage-profile/<?= (int)$r['id'] ?>/edit" title="Edit"><i class="bi bi-pencil"></i></a>
             <?php endif; ?>
             <?php if (hasAccess('storage_profiles', 'delete') && ($r['status'] ?? '') !== 'void'): ?>
             <form method="POST" class="d-inline" onsubmit="var r=prompt('Void profile \'<?= e(addslashes($r['label'])) ?>\'?\nMandatory reason:'); if(!r||!r.trim()){alert('Reason required');return false;} this.querySelector('[name=void_reason]').value=r.trim(); return true;">
               <?php csrfField(); ?>
               <input type="hidden" name="void_id" value="<?= (int)$r['id'] ?>">
               <input type="hidden" name="void_reason" value="">
-              <button aria-label="Void" type="submit" class="btn btn-sm btn-outline-warning" title="Void"><i class="bi bi-slash-circle"></i></button>
+              <button type="submit" class="btn btn-sm btn-outline-warning" title="Void"><i class="bi bi-slash-circle"></i></button>
             </form>
             <?php endif; ?>
           </td>

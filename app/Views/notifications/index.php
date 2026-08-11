@@ -79,14 +79,14 @@ $typeIcon = [
                 <td>
                     <div class="d-flex gap-1">
                         <?php if (!$n['is_read']): ?>
-                        <form method="POST"><?php csrfField(); ?><input type="hidden" name="mark_read" value="<?= $n['id'] ?>"><button aria-label="Mark as read" type="submit" class="btn btn-sm btn-outline-success" title="Mark as read"><i class="bi bi-check2"></i></button></form>
+                        <form method="POST"><?php csrfField(); ?><input type="hidden" name="mark_read" value="<?= $n['id'] ?>"><button type="submit" class="btn btn-sm btn-outline-success" title="Mark as read"><i class="bi bi-check2"></i></button></form>
                         <?php endif; ?>
                         <form method="POST" class="d-inline-flex gap-1 align-items-center"><?php csrfField(); ?>
                             <input type="hidden" name="dismiss" value="<?= $n['id'] ?>">
                             <input type="text" name="dismiss_reason" class="form-control form-control-sm" placeholder="Reason (optional)" style="width:9rem;font-size:0.75rem;" maxlength="255">
-                            <button aria-label="Dismiss (soft)" type="submit" class="btn btn-sm btn-outline-secondary" title="Dismiss (soft)" onclick="return confirm('Dismiss this notification? It will be retained for audit.')"><i class="bi bi-x"></i></button>
+                            <button type="submit" class="btn btn-sm btn-outline-secondary" title="Dismiss (soft)" onclick="return confirm('Dismiss this notification? It will be retained for audit.')"><i class="bi bi-x"></i></button>
                         </form>
-                        <?php if ($n['link_url']): ?><a aria-label="View" href="<?= e($n['link_url']) ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-arrow-right"></i></a><?php endif; ?>
+                        <?php if ($n['link_url']): ?><a href="<?= e($n['link_url']) ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-arrow-right"></i></a><?php endif; ?>
                     </div>
                 </td>
             </tr>

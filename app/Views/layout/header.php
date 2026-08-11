@@ -48,7 +48,6 @@ function autoBreadcrumbParts(string $route, string $pageTitle): array {
         'document_controls' => ['GDP Compliance', 'Document Control'],
         'evidence_attachments' => ['GDP Compliance', 'Evidence Attachments'],
         'historic_documents' => ['GDP Compliance', 'Historic Documents'],
-        'trade_packs' => ['GDP Compliance', 'Trade Packs'],
         'workflow_tasks' => ['GDP Compliance', 'Workflow Tasks'],
         'forms_templates' => ['GDP Compliance', 'Forms & Templates'],
         'risk_assessments' => ['GDP Compliance', 'Risk Assessments'],
@@ -88,7 +87,6 @@ function autoBreadcrumbParts(string $route, string $pageTitle): array {
         'fire_safety_records' => ['Premises & Equipment', 'Fire & Safety'],
         'cold_chain_imports' => ['Premises & Equipment', 'Cold-chain Import'],
         'accounts_finance' => ['Accounts & Tax', 'Finance Dashboard'],
-        'accounts_cash_flow' => ['Accounts & Tax', 'Cash Flow & Credit'],
         'customer_invoices' => ['Accounts & Tax', 'Customer Invoices'],
         'supplier_invoices' => ['Accounts & Tax', 'Supplier Invoices'],
         'contractor_invoices' => ['Accounts & Tax', 'Contractor Invoices'],
@@ -211,24 +209,8 @@ $isDemoEnvironment = (($appCfg['env'] ?? '') === 'demo') || !empty($appCfg['demo
       ?>
       <?php if ($primarySite || $siteNames || $allSites): ?>
       <form method="POST" action="<?= \App\Core\Url::base() ?>/site-switch" class="mt-1">
-        <?php csrfField();
-          $retPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-          $retBase = \App\Core\Url::base();
-          if ($retBase !== '' && str_starts_with($retPath, $retBase)) {
-            $retPath = substr($retPath, strlen($retBase)) ?: '/';
-          }
-          if ($retPath === '' || $retPath[0] !== '/') {
-            $retPath = '/' . ltrim($retPath, '/');
-          }
-          $retQuery = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_QUERY);
-          $retQs = [];
-          if ($retQuery) {
-            parse_str($retQuery, $retQs);
-            unset($retQs['site_id']);
-          }
-          $returnTo = $retPath . ($retQs ? ('?' . http_build_query($retQs)) : '');
-        ?>
-        <input type="hidden" name="return_to" value="<?= e($returnTo) ?>">
+        <?php csrfField(); ?>
+        <input type="hidden" name="return_to" value="/<?= e(ltrim(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/', '/')) ?>">
         <select name="site_id" class="form-select form-select-sm" style="font-size:0.72rem;padding:0.15rem 0.35rem;" onchange="this.form.submit()" title="Active site focus">
           <?php if (\App\Helpers\Auth::isSiteUnscoped()): ?>
             <?php foreach ($allSites as $s): ?>
@@ -426,7 +408,7 @@ $isDemoEnvironment = (($appCfg['env'] ?? '') === 'demo') || !empty($appCfg['demo
     <?php endif; ?>
 
     <!-- GDP Compliance Group -->
-    <?php if (hasAccess('deviations') || hasAccess('capas') || hasAccess('change_controls') || hasAccess('sops') || hasAccess('document_controls') || hasAccess('evidence_attachments') || hasAccess('historic_documents') || hasAccess('trade_packs') || hasAccess('workflow_tasks') || hasAccess('forms_templates') || hasAccess('risk_assessments') || hasAccess('complaints') || hasAccess('recalls') || hasAccess('recall_finder') || hasAccess('falsified_medicines') || hasAccess('defective_stock') || hasAccess('non_saleable_stock') || hasAccess('audits') || hasAccess('mhra_inspections') || hasAccess('gdp_gap_analysis')): ?>
+    <?php if (hasAccess('deviations') || hasAccess('capas') || hasAccess('change_controls') || hasAccess('sops') || hasAccess('document_controls') || hasAccess('evidence_attachments') || hasAccess('historic_documents') || hasAccess('workflow_tasks') || hasAccess('forms_templates') || hasAccess('risk_assessments') || hasAccess('complaints') || hasAccess('recalls') || hasAccess('recall_finder') || hasAccess('falsified_medicines') || hasAccess('defective_stock') || hasAccess('non_saleable_stock') || hasAccess('audits') || hasAccess('mhra_inspections') || hasAccess('gdp_gap_analysis')): ?>
     <?php $qmsPages = ['deviations.php','deviation_add.php','deviation_edit.php','deviation_view.php','capas.php','capa_add.php','capa_edit.php','capa_view.php','change_controls.php','change_control_add.php','change_control_edit.php','change_control_view.php','sops.php','sop_add.php','sop_edit.php','sop_view.php','sop_import.php','document_controls.php','document_control_add.php','document_control_edit.php','document_control_view.php','forms_templates.php','form_template_add.php','form_template_edit.php','form_template_view.php','risk_assessments.php','risk_assessment_add.php','risk_assessment_edit.php','risk_assessment_view.php','complaints.php','complaint_add.php','complaint_edit.php','complaint_view.php','recalls.php','recall_add.php','recall_edit.php','recall_view.php','falsified_medicines.php','falsified_medicine_add.php','falsified_medicine_edit.php','falsified_medicine_view.php','defective_stock.php','defective_stock_add.php','defective_stock_edit.php','defective_stock_view.php','audits.php','audit_add.php','audit_edit.php','audit_view.php','gdp_gap_analysis.php','gdp_gap_analysis_add.php','gdp_gap_analysis_view.php']; ?>
     <div class="nav-group <?= in_array($currentPage, $qmsPages) ? 'open' : '' ?>">
       <div class="nav-group-header" data-group="gdp_compliance">
@@ -461,7 +443,6 @@ $isDemoEnvironment = (($appCfg['env'] ?? '') === 'demo') || !empty($appCfg['demo
         <?php endif; ?>
         <?php if (hasAccess('evidence_attachments')): ?><a href="<?= \App\Core\Url::base() ?>/evidence-attachment" class="nav-item nav-sub"><i class="bi bi-paperclip me-2"></i><span>Evidence Attachments</span></a><?php endif; ?>
         <?php if (hasAccess('historic_documents')): ?><a href="<?= \App\Core\Url::base() ?>/historic-document" class="nav-item nav-sub <?= str_starts_with($currentPage ?? '', 'historic_document') ? 'active' : '' ?>"><i class="bi bi-archive me-2"></i><span>Historic Documents</span></a><?php endif; ?>
-        <?php if (hasAccess('trade_packs') || hasAccess('historic_documents')): ?><a href="<?= \App\Core\Url::base() ?>/trade-pack" class="nav-item nav-sub <?= str_starts_with($currentPage ?? '', 'trade_pack') ? 'active' : '' ?>"><i class="bi bi-boxes me-2"></i><span>Trade Packs</span></a><?php endif; ?>
         <?php if (hasAccess('workflow_tasks')): ?><a href="<?= \App\Core\Url::base() ?>/workflow-tasks" class="nav-item nav-sub <?= str_starts_with($currentPage ?? '', 'workflow_task') ? 'active' : '' ?>"><i class="bi bi-list-task me-2"></i><span>Workflow Tasks</span></a><?php endif; ?>
         <?php if (hasAccess('forms_templates')): ?>
         <a href="<?= \App\Core\Url::base() ?>/forms-templates" class="nav-item nav-sub <?= $currentPage === 'forms_templates.php' ? 'active' : '' ?>">
@@ -556,11 +537,10 @@ $isDemoEnvironment = (($appCfg['env'] ?? '') === 'demo') || !empty($appCfg['demo
 
     <!-- Accounts & Tax Group -->
     <?php if (hasAccess('accounts_finance') || hasAccess('customer_invoices') || hasAccess('supplier_invoices') || hasAccess('contractor_invoices') || hasAccess('tax_categories') || hasAccess('asset_purchases') || hasAccess('account_statements') || hasAccess('credit_notes')): ?>
-    <div class="nav-group <?= in_array($currentPage, ['accounts_finance.php','payment_tracker.php','accounts_cash_flow.php','vat_report.php','customer_invoices.php','supplier_invoices.php','contractor_invoices.php','tax_categories.php','asset_purchases.php','account_statements.php','credit_notes.php']) ? 'open' : '' ?>">
+    <div class="nav-group <?= in_array($currentPage, ['accounts_finance.php','payment_tracker.php','vat_report.php','customer_invoices.php','supplier_invoices.php','contractor_invoices.php','tax_categories.php','asset_purchases.php','account_statements.php','credit_notes.php']) ? 'open' : '' ?>">
       <div class="nav-group-header" data-group="accounts_tax"><span><i class="bi bi-cash-coin me-2"></i>Accounts & Tax</span><i class="bi bi-chevron-down nav-arrow"></i></div>
       <div class="nav-group-items">
         <?php if (hasAccess('accounts_finance')): ?><a href="<?= \App\Core\Url::base() ?>/accounts" class="nav-item nav-sub"><i class="bi bi-speedometer me-2"></i><span>Finance Dashboard</span></a><?php endif; ?>
-        <?php if (hasAccess('accounts_finance')): ?><a href="<?= \App\Core\Url::base() ?>/accounts/cash-flow" class="nav-item nav-sub"><i class="bi bi-graph-up-arrow me-2"></i><span>Cash Flow &amp; Credit</span></a><?php endif; ?>
         <?php if (hasAccess('customer_invoices')): ?><a href="<?= \App\Core\Url::base() ?>/customer-invoice" class="nav-item nav-sub"><i class="bi bi-cash-stack me-2"></i><span>Receivables</span></a><?php endif; ?>
         <?php if (hasAccess('supplier_invoices')): ?><a href="<?= \App\Core\Url::base() ?>/supplier-invoice" class="nav-item nav-sub"><i class="bi bi-wallet2 me-2"></i><span>Payables</span></a><?php endif; ?>
         <?php if (hasAccess('contractor_invoices')): ?><a href="<?= \App\Core\Url::base() ?>/contractor-invoice" class="nav-item nav-sub"><i class="bi bi-receipt me-2"></i><span>Contractor Invoices</span></a><?php endif; ?>
@@ -770,7 +750,7 @@ $isDemoEnvironment = (($appCfg['env'] ?? '') === 'demo') || !empty($appCfg['demo
       ?>
       <?php if ($warnCount > 0): ?>
       <div class="dropdown">
-        <button aria-label="Licence alerts" class="topbar-icon-btn position-relative" data-bs-toggle="dropdown" aria-expanded="false" title="Licence alerts">
+        <button class="topbar-icon-btn position-relative" data-bs-toggle="dropdown" aria-expanded="false" title="Licence alerts">
           <i class="bi bi-patch-exclamation"></i>
           <span class="notif-dot"><?= $warnCount ?></span>
         </button>
@@ -805,7 +785,7 @@ $isDemoEnvironment = (($appCfg['env'] ?? '') === 'demo') || !empty($appCfg['demo
       <?php endif; ?>
 
       <!-- Dark mode toggle -->
-      <button aria-label="Toggle dark mode" class="topbar-icon-btn" id="darkModeToggle" title="Toggle dark mode">
+      <button class="topbar-icon-btn" id="darkModeToggle" title="Toggle dark mode">
         <i class="bi bi-moon-stars"></i>
       </button>
 

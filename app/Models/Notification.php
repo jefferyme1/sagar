@@ -19,7 +19,7 @@ class Notification extends Model
     public const VALID_TYPES = [
         'licence_expiry', 'capa_overdue', 'stock_low', 'stock_out',
         'po_overdue', 'delivery_overdue', 'contract_expiry', 'audit_due',
-        'payment_overdue', 'qualification_pending_rp', 'qualification_returned',
+        'payment_overdue', 'qualification_pending_rp',
     ];
 
     /** Conceptual read axis (is_read flag). */

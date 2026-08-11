@@ -63,8 +63,8 @@ function ukDateCon(?string $d): string { if(!$d||$d==='0000-00-00') return '—'
                 <td><span class="badge bg-<?= $statusBadge[$c['status']]??'secondary' ?>"><?= ucfirst(e($c['status'])) ?></span></td>
                 <td>
                     <div class="d-flex gap-1">
-                        <a aria-label="View" href="<?= \App\Core\Url::base() ?>/contract/<?= $c['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
-                        <?php if (hasAccess('contracts','edit') && ($c['status'] ?? '') !== 'void'): ?><a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/contract/<?= $c['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a><?php endif; ?>
+                        <a href="<?= \App\Core\Url::base() ?>/contract/<?= $c['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                        <?php if (hasAccess('contracts','edit') && ($c['status'] ?? '') !== 'void'): ?><a href="<?= \App\Core\Url::base() ?>/contract/<?= $c['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a><?php endif; ?>
                         <?php if (($c['status'] ?? '') !== 'void'): ?>
                         <?php $moduleSlug='contracts'; $recordId=(int)$c['id']; $recordLabel=$c['contract_number']??('Contract #'.$c['id']); require __DIR__.'/../partials/void_button.php'; ?>
                         <?php endif; ?>

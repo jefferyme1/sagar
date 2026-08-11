@@ -33,7 +33,7 @@ function ukDateComp(?string $d): string { if (!$d || $d==='0000-00-00') return '
                     <div class="d-flex gap-1">
                         <a href="<?= \App\Core\Url::base() ?>/complaint/<?= $c['id'] ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('complaints','edit')): ?><a href="<?= \App\Core\Url::base() ?>/complaint/<?= $c['id'] ?>/edit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a><?php endif; ?>
-                        <?php if (hasAccess('complaints','delete') && $c['status'] !== 'void'): ?><?php $moduleSlug='complaints'; $recordId=(int)$c['id']; $recordLabel=$c['complaint_number']; require __DIR__.'/../partials/void_button.php'; ?><?php endif; ?>
+                        <?php if (hasAccess('complaints','void') && $c['status'] !== 'void'): ?><?php $moduleSlug='complaints'; $recordId=(int)$c['id']; $recordLabel=$c['complaint_number']; $voidButtonRequiredAction='void'; require __DIR__.'/../partials/void_button.php'; unset($voidButtonRequiredAction); ?><?php endif; ?>
                     </div>
                 </td>
             </tr>

@@ -34,7 +34,7 @@ require __DIR__ . '/../partials/ui/page_header.php';
 <?php ob_start(); ?>
     <form method="GET" action="<?= \App\Core\Url::base() ?>/batch" class="row g-2 align-items-end">
         <div class="col-sm-6 col-md-2"><label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Search</label>
-            <input type="text" class="form-control form-control-sm" name="q" value="<?= e($q) ?>" placeholder="Batch, product, SKU..." aria-label="Search batches">
+            <input type="text" class="form-control form-control-sm" name="q" value="<?= e($q) ?>" placeholder="Batch, product, SKU...">
         </div>
         <div class="col-sm-6 col-md-2"><label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Product</label>
             <?php
@@ -57,13 +57,13 @@ require __DIR__ . '/../partials/ui/page_header.php';
             ?>
         </div>
         <div class="col-sm-6 col-md-2"><label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Status</label>
-            <select class="form-select form-select-sm" name="status" aria-label="Filter by batch status">
+            <select class="form-select form-select-sm" name="status">
                 <option value="">All</option>
                 <?php foreach ($statuses as $val=>$label): ?><option value="<?= $val ?>" <?= $status===$val?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?>
             </select>
         </div>
         <div class="col-sm-6 col-md-2"><label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Site</label>
-            <select class="form-select form-select-sm" name="site_id" aria-label="Filter by site">
+            <select class="form-select form-select-sm" name="site_id">
                 <option value="">All Sites</option>
                 <?php foreach ($sites as $st): ?>
                 <option value="<?= (int)$st['id'] ?>" <?= (int)$siteId === (int)$st['id'] ? 'selected' : '' ?>><?= e($st['site_name']) ?><?= !empty($st['site_code']) ? ' ('.e($st['site_code']).')' : '' ?></option>
@@ -105,8 +105,8 @@ require __DIR__ . '/../partials/ui/filter_bar.php';
                 <?php $label = (string)($statuses[$b['status']] ?? ucfirst((string)$b['status'])); $toneMap=['available'=>'success','quarantined'=>'warning','sold'=>'secondary','transferred'=>'info','expired'=>'danger','damaged'=>'dark','dead_stock'=>'dark','recalled'=>'danger','void'=>'secondary']; $tone=$toneMap[$b['status']]??'secondary'; ?><td><?php require __DIR__.'/../partials/ui/status_badge.php'; ?></td>
                 <td>
                     <div class="d-flex gap-1">
-                        <a aria-label="View" href="<?= \App\Core\Url::base() ?>/batch/<?= $b['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
-                        <?php if (hasAccess('stock_batches','edit') && ($b['status'] ?? '') !== 'void'): ?><a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/batch/<?= $b['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a><?php endif; ?>
+                        <a href="<?= \App\Core\Url::base() ?>/batch/<?= $b['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                        <?php if (hasAccess('stock_batches','edit') && ($b['status'] ?? '') !== 'void'): ?><a href="<?= \App\Core\Url::base() ?>/batch/<?= $b['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a><?php endif; ?>
                         <?php if (($b['status'] ?? '') !== 'void'): ?>
                         <?php $moduleSlug='stock_batches'; $recordId=(int)$b['id']; $recordLabel=$b['batch_number']??('Batch #'.$b['id']); require __DIR__.'/../partials/void_button.php'; ?>
                         <?php endif; ?>

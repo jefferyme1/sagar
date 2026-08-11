@@ -33,11 +33,11 @@ $riskBadge     = ['low' => 'success', 'medium' => 'warning', 'high' => 'danger',
         <div class="col-sm-6 col-md-3">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Search</label>
             <div class="input-group input-group-sm"><span class="input-group-text"><i class="bi bi-search"></i></span>
-            <input type="text" class="form-control" name="q" placeholder="Name, licence, contact, city..." aria-label="Search customers" value="<?= e($q) ?>"></div>
+            <input type="text" class="form-control" name="q" placeholder="Name, licence, contact, city..." value="<?= e($q) ?>"></div>
         </div>
         <div class="col-sm-6 col-md-2">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Approval</label>
-            <select class="form-select form-select-sm" name="approval_status" aria-label="Filter by approval status">
+            <select class="form-select form-select-sm" name="approval_status">
                 <option value="">All</option>
                 <?php foreach (['pending', 'approved', 'suspended', 'rejected'] as $s): ?>
                 <option value="<?= $s ?>" <?= $approvalFilter === $s ? 'selected' : '' ?>><?= ucfirst($s) ?></option>
@@ -46,7 +46,7 @@ $riskBadge     = ['low' => 'success', 'medium' => 'warning', 'high' => 'danger',
         </div>
         <div class="col-sm-6 col-md-2">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Account Status</label>
-            <select class="form-select form-select-sm" name="account_status" aria-label="Filter by account status">
+            <select class="form-select form-select-sm" name="account_status">
                 <option value="">All</option>
                 <?php foreach (['active', 'inactive', 'suspended', 'reopened', 'closed', 'void'] as $s): ?>
                 <option value="<?= $s ?>" <?= $accountFilter === $s ? 'selected' : '' ?>><?= ucfirst($s) ?></option>
@@ -55,7 +55,7 @@ $riskBadge     = ['low' => 'success', 'medium' => 'warning', 'high' => 'danger',
         </div>
         <div class="col-sm-6 col-md-2">
             <label class="form-label mb-1" style="font-size:0.78rem;font-weight:600;">Risk Rating</label>
-            <select class="form-select form-select-sm" name="risk_rating" aria-label="Filter by risk rating">
+            <select class="form-select form-select-sm" name="risk_rating">
                 <option value="">All</option>
                 <?php foreach (['low', 'medium', 'high', 'critical'] as $r): ?>
                 <option value="<?= $r ?>" <?= $riskFilter === $r ? 'selected' : '' ?>><?= ucfirst($r) ?></option>
@@ -126,9 +126,9 @@ $riskBadge     = ['low' => 'success', 'medium' => 'warning', 'high' => 'danger',
                 <td><?= $c['next_review_date'] ? date('d M Y', strtotime($c['next_review_date'])) : '—' ?></td>
                 <td>
                     <div class="d-flex gap-1 flex-wrap">
-                        <a aria-label="View" href="<?= \App\Core\Url::base() ?>/customer/<?= $c['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/customer/<?= $c['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('customers', 'edit') && ($c['account_status'] ?? '') !== 'void'): ?>
-                        <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/customer/<?= $c['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/customer/<?= $c['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
                         <?php endif; ?>
                         <?php if (($c['account_status'] ?? '') !== 'void'): ?>
                         <?php $moduleSlug='customers'; $recordId=(int)$c['id']; $recordLabel=$c['customer_name']??('Customer #'.$c['id']); require __DIR__.'/../partials/void_button.php'; ?>

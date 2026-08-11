@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LOOKUP>
+  <SUPPLIER>
+    <SUPPCD>SUP1</SUPPCD>
+    <DESC>Demo Pharma Ltd</DESC>
+  </SUPPLIER>
+  <SUPPLIER>
+    <SUPPCD>SUP2</SUPPCD>
+    <DESC>Another Manufacturer UK</DESC>
+  </SUPPLIER>
+</LOOKUP>

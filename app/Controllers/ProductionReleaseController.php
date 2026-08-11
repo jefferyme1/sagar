@@ -14,7 +14,7 @@ class ProductionReleaseController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('production_releases', 'delete');
+            $this->requireAccess('production_releases', 'void');
             $result = $m->void((int)$_POST['void_id'], trim((string)($_POST['void_reason'] ?? '')));
             Session::flash($result['ok'] ? 'flash_success' : 'flash_error', $result['ok'] ? 'Release voided. Record retained.' : $result['message']);
             $this->redirect('production_releases');
@@ -52,7 +52,7 @@ class ProductionReleaseController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('production_releases', 'delete');
+            $this->requireAccess('production_releases', 'void');
             $result = $m->void((int)$_POST['void_id'], trim((string)($_POST['void_reason'] ?? '')));
             Session::flash($result['ok'] ? 'flash_success' : 'flash_error', $result['ok'] ? 'Release voided. Record retained.' : $result['message']);
             $this->redirect('production_releases');

@@ -16,16 +16,7 @@
 <div class="form-card mb-3">
     <div class="section-heading">Contract Details</div>
     <div class="row g-3">
-        <div class="col-md-5"><label class="form-label">Supplier <span class="text-danger">*</span></label>
-        <?php
-          $lookupName='supplier_id'; $lookupType='supplier'; $lookupId='';
-          $lookupValue=(string)(int)($d['supplier_id']??0) ?: '';
-          $lookupLabel=lookupLabelFromList($suppliers??[], $d['supplier_id']??0, 'company_name');
-          $lookupRequired=true; $lookupPlaceholder='Type to search supplier…';
-          $lookupErrors=$errors['supplier_id']??''; $lookupValueMode='id'; $lookupFilterSelector=''; $lookupExtraClass='';
-          require __DIR__.'/../partials/lookup_picker.php';
-        ?>
-        </div>
+        <div class="col-md-5"><label class="form-label">Supplier <span class="text-danger">*</span></label><select class="form-select <?= isset($errors['supplier_id'])?'is-invalid':'' ?>" name="supplier_id"><option value="">— Select —</option><?php foreach ($suppliers as $s): ?><option value="<?= $s['id'] ?>" <?= $d['supplier_id']==(int)$s['id']?'selected':'' ?>><?= e($s['company_name']) ?></option><?php endforeach; ?></select></div>
         <div class="col-md-3"><label class="form-label">Type <span class="text-danger">*</span></label><select class="form-select" name="contract_type"><?php foreach (['supply_agreement'=>'Supply Agreement','framework'=>'Framework','nda'=>'NDA','quality_agreement'=>'Quality Agreement','distribution'=>'Distribution','other'=>'Other'] as $v=>$l): ?><option value="<?= $v ?>" <?= $d['contract_type']===$v?'selected':'' ?>><?= $l ?></option><?php endforeach; ?></select></div>
         <div class="col-md-2"><label class="form-label">Status</label><select class="form-select" name="status"><?php foreach (['draft','active','expired','renewed','terminated'] as $st): ?><option value="<?= $st ?>" <?= $d['status']===$st?'selected':'' ?>><?= ucfirst($st) ?></option><?php endforeach; ?></select></div>
         <div class="col-md-8"><label class="form-label">Title <span class="text-danger">*</span></label><input type="text" class="form-control <?= isset($errors['title'])?'is-invalid':'' ?>" name="title" value="<?= e($d['title']) ?>"><div class="invalid-feedback"><?= e($errors['title']??'') ?></div></div>

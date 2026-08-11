@@ -43,24 +43,8 @@ function ukDateFMF(?string $d): string { return (!$d || $d==='0000-00-00') ? '' 
   <div class="col-md-6"><label class="form-label">Suspicion Reason *</label><textarea name="suspicion_reason" rows="4" class="form-control <?= isset($errors['suspicion_reason'])?'is-invalid':'' ?>" required><?= e($d['suspicion_reason'] ?? '') ?></textarea><?php if(isset($errors['suspicion_reason'])): ?><div class="invalid-feedback"><?= e($errors['suspicion_reason']) ?></div><?php endif; ?></div>
   <div class="col-md-3"><label class="form-label">Quarantine Decision *</label><select name="quarantine_decision" class="form-select <?= isset($errors['quarantine_decision'])?'is-invalid':'' ?>"><?php foreach(FalsifiedMedicine::DECISIONS as $k=>$v): ?><option value="<?= e($k) ?>" <?= ($d['quarantine_decision']??'')===$k?'selected':'' ?>><?= e($v) ?></option><?php endforeach; ?></select><?php if(isset($errors['quarantine_decision'])): ?><div class="invalid-feedback"><?= e($errors['quarantine_decision']) ?></div><?php endif; ?></div>
   <div class="col-md-3"><label class="form-label">Linked CAPA</label><select name="capa_id" class="form-select"><option value="">— none —</option><?php foreach($capas as $c): ?><option value="<?= (int)$c['id'] ?>" <?= (int)($d['capa_id']??0)===(int)$c['id']?'selected':'' ?>><?= e($c['capa_number'].' — '.$c['title']) ?></option><?php endforeach; ?></select></div>
-  <div class="col-md-4"><label class="form-label">Evidence File</label><?php
-    $saName = 'evidence';
-    $saId = 'fm_evidence';
-    $saAccept = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png';
-    $saRequired = false;
-    $saInvalidClass = isset($errors['evidence']) ? 'is-invalid' : '';
-    $saAriaLabel = 'Falsified medicine evidence file';
-    require __DIR__ . '/../partials/smart_attachment.php';
-  ?><?php if(isset($errors['evidence'])): ?><div class="invalid-feedback d-block"><?= e($errors['evidence']) ?></div><?php endif; ?><?php if(!empty($d['evidence_file'])): ?><div class="form-text">Current: <a href="<?= \App\Core\Url::base() ?>/<?= e($d['evidence_file']) ?>" target="_blank"><?= e(basename($d['evidence_file'])) ?></a></div><?php endif; ?></div>
-  <div class="col-md-4"><label class="form-label">Photos File</label><?php
-    $saName = 'photos';
-    $saId = 'fm_photos';
-    $saAccept = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png';
-    $saRequired = false;
-    $saInvalidClass = isset($errors['photos']) ? 'is-invalid' : '';
-    $saAriaLabel = 'Falsified medicine photos file';
-    require __DIR__ . '/../partials/smart_attachment.php';
-  ?><?php if(isset($errors['photos'])): ?><div class="invalid-feedback d-block"><?= e($errors['photos']) ?></div><?php endif; ?><?php if(!empty($d['photos_file'])): ?><div class="form-text">Current: <a href="<?= \App\Core\Url::base() ?>/<?= e($d['photos_file']) ?>" target="_blank"><?= e(basename($d['photos_file'])) ?></a></div><?php endif; ?></div>
+  <div class="col-md-4"><label class="form-label">Evidence File</label><input type="file" name="evidence" class="form-control <?= isset($errors['evidence'])?'is-invalid':'' ?>" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"><?php if(isset($errors['evidence'])): ?><div class="invalid-feedback"><?= e($errors['evidence']) ?></div><?php endif; ?><?php if(!empty($d['evidence_file'])): ?><div class="form-text">Current: <a href="<?= \App\Core\Url::base() ?>/<?= e($d['evidence_file']) ?>" target="_blank"><?= e(basename($d['evidence_file'])) ?></a></div><?php endif; ?></div>
+  <div class="col-md-4"><label class="form-label">Photos File</label><input type="file" name="photos" class="form-control <?= isset($errors['photos'])?'is-invalid':'' ?>" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"><?php if(isset($errors['photos'])): ?><div class="invalid-feedback"><?= e($errors['photos']) ?></div><?php endif; ?><?php if(!empty($d['photos_file'])): ?><div class="form-text">Current: <a href="<?= \App\Core\Url::base() ?>/<?= e($d['photos_file']) ?>" target="_blank"><?= e(basename($d['photos_file'])) ?></a></div><?php endif; ?></div>
   <div class="col-md-4"><label class="form-label">RP Review By</label><select name="rp_review_by" class="form-select"><option value="">— pending —</option><?php foreach($users as $u): ?><option value="<?= (int)$u['id'] ?>" <?= (int)($d['rp_review_by']??0)===(int)$u['id']?'selected':'' ?>><?= e($u['name']) ?></option><?php endforeach; ?></select></div>
   <div class="col-md-3"><label class="form-label">RP Review Date</label><input type="date" name="rp_review_date" class="form-control" value="<?= ukDateFMF($d['rp_review_date'] ?? '') ?>"></div>
   <div class="col-md-9"><label class="form-label">RP Decision</label><input type="text" name="rp_decision" class="form-control" value="<?= e($d['rp_decision'] ?? '') ?>" placeholder="e.g. maintain quarantine, notify MHRA, release after checks"></div>

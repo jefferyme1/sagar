@@ -91,22 +91,8 @@ class AccountsFinance extends Model
         if (!$row) {
             return ['ok' => false, 'message' => 'Payment record not found.'];
         }
-        $from = (string)($row['payment_status'] ?? '');
-        if ($from === 'void') {
+        if (($row['payment_status'] ?? '') === 'void') {
             return ['ok' => false, 'message' => 'Payment is already void.'];
-        }
-        // Fail-closed: no allocation ledger exists — do not void settled payment evidence.
-        if (in_array($from, ['paid', 'part_paid'], true)) {
-            return [
-                'ok' => false,
-                'message' => "Cannot void a {$from} payment ledger row. There is no allocation reversal engine — change the linked invoice payment status in Accounts instead.",
-            ];
-        }
-        if (!empty($row['paid_date']) || trim((string)($row['bank_reference'] ?? '')) !== '') {
-            return [
-                'ok' => false,
-                'message' => 'Cannot void a payment ledger row that has paid date or bank reference evidence.',
-            ];
         }
         return SoftLifecycle::void(
             'accounts_payments',
@@ -140,17 +126,9 @@ class AccountsFinance extends Model
         if(!$table) throw new \InvalidArgumentException('Invalid invoice type.');
         $allowed=$type==='customer'?['sent','pending','part_paid','paid','overdue','cancelled','credit_note_issued','sent_to_accountant']:['received','pending','part_paid','paid','overdue','cancelled','sent_to_accountant'];
         $status=in_array($d['payment_status']??'',$allowed,true)?$d['payment_status']:$allowed[0];
-        // Settled statuses keep/require paid_date; leaving paid/part_paid clears paid_date (status unwind only — no allocation maths).
-        if ($status === 'paid') {
-            $paidDate = trim((string)($d['paid_date'] ?? '')) !== '' ? trim((string)$d['paid_date']) : date('Y-m-d');
-        } elseif ($status === 'part_paid') {
-            $paidDate = trim((string)($d['paid_date'] ?? '')) !== '' ? trim((string)$d['paid_date']) : null;
-        } else {
-            $paidDate = null;
-        }
-        $bankRef = trim((string)($d['bank_reference'] ?? ''));
+        $paidDate=$status==='paid'?($d['paid_date']?:date('Y-m-d')):($d['paid_date']?:null);
         $this->db->prepare("UPDATE {$table} SET payment_status=?,paid_date=?,bank_reference=?,posted_at=COALESCE(posted_at,NOW()) WHERE id=?")
-            ->execute([$status, $paidDate, $bankRef !== '' ? $bankRef : null, $id]);
+            ->execute([$status,$paidDate,$d['bank_reference']?:null,$id]);
     }
     public function vatRows(): array
     {
@@ -190,7 +168,17 @@ class AccountsFinance extends Model
             return $this->db->query('SELECT * FROM tax_categories ORDER BY sort_order,name')->fetchAll();
         }
     }
-    public function assetPurchases(): array { return $this->db->query("SELECT asset_tag, asset_name, asset_type, purchase_date, purchase_invoice, warranty_expiry, site FROM equipment_assets WHERE purchase_date IS NOT NULL ORDER BY purchase_date DESC")->fetchAll(); }
+    public function assetPurchases(): array
+    {
+        // equipment_assets.site was dropped (migration 162); use site_profiles via site_id.
+        return $this->db->query(
+            "SELECT ea.asset_tag, ea.asset_name, ea.asset_type, ea.purchase_date, ea.purchase_invoice, ea.warranty_expiry, sp.site_name AS site
+             FROM equipment_assets ea
+             LEFT JOIN site_profiles sp ON sp.id = ea.site_id
+             WHERE ea.purchase_date IS NOT NULL
+             ORDER BY ea.purchase_date DESC"
+        )->fetchAll();
+    }
     public function creditNotes(): array {
         $scope = \App\Helpers\Auth::siteScopeSql('cn.site_id');
         $s = $this->db->prepare("SELECT cn.*, tc.name AS tax_category_name, sp.site_name FROM credit_notes cn LEFT JOIN tax_categories tc ON tc.id=cn.tax_category_id LEFT JOIN site_profiles sp ON sp.id=cn.site_id WHERE cn.status<>'void' AND {$scope['sql']} ORDER BY cn.credit_date DESC, cn.id DESC");

@@ -26,23 +26,14 @@ use App\Models\StockTransfer;
   </div>
   <div class="col-md-4">
     <label class="form-label">Source Batch *</label>
-    <?php
-      $batchLabel = '';
-      if (!empty($d['batch_id'])) {
-        foreach (($batches ?? []) as $b) {
-          if ((int)$b['id'] === (int)$d['batch_id']) {
-            $batchLabel = ($b['product_name'] ?? '') . ' — ' . ($b['batch_number'] ?? '') . ' / qty ' . number_format((float)($b['quantity_available'] ?? 0), 2);
-            break;
-          }
-        }
-      }
-      $lookupName='batch_id'; $lookupType='batch'; $lookupId='';
-      $lookupValue=(string)(int)($d['batch_id']??0) ?: '';
-      $lookupLabel=$batchLabel;
-      $lookupRequired=true; $lookupPlaceholder='Type batch or product name…';
-      $lookupErrors=$errors['batch_id']??''; $lookupValueMode='id'; $lookupFilterSelector=''; $lookupExtraClass='';
-      require __DIR__.'/../partials/lookup_picker.php';
-    ?>
+    <select name="batch_id" class="form-select <?= isset($errors['batch_id'])?'is-invalid':'' ?>">
+      <option value="">—</option>
+      <?php foreach ($batches as $b): ?>
+      <option value="<?= $b['id'] ?>" data-qty="<?= e($b['quantity_available']) ?>" <?= (int)($d['batch_id']??0)===(int)$b['id']?'selected':'' ?>>
+        <?= e($b['product_name'].' — '.$b['batch_number'].' / '.(($b['site_profile_name'] ?? null) ?: ($b['site'] ?? '—')).' / qty '.number_format((float)$b['quantity_available'],2)) ?>
+      </option>
+      <?php endforeach; ?>
+    </select>
   </div>
   <div class="col-md-2">
     <label class="form-label">Quantity *</label>
@@ -51,21 +42,6 @@ use App\Models\StockTransfer;
   <div class="col-12">
     <label class="form-label">Reason *</label>
     <textarea name="reason" class="form-control <?= isset($errors['reason'])?'is-invalid':'' ?>"><?= e($d['reason']??'') ?></textarea>
-  </div>
-  <div class="col-md-4">
-    <label class="form-label">Purpose *</label>
-    <select name="purpose" class="form-select <?= isset($errors['purpose'])?'is-invalid':'' ?>">
-      <?php foreach (StockTransfer::PURPOSES as $k=>$v): ?>
-      <option value="<?= e($k) ?>" <?= ($d['purpose']??'wholesale_site_transfer')===$k?'selected':'' ?>><?= e($v) ?></option>
-      <?php endforeach; ?>
-    </select>
-  </div>
-  <div class="col-md-4 d-flex align-items-end">
-    <div class="form-check mb-2">
-      <input type="checkbox" class="form-check-input" name="requires_rp_approval" value="1" id="stRequiresRp"
-        <?= !empty($d['requires_rp_approval']) || in_array(($d['temperature_requirement']??''), ['cold_chain_2_8','frozen','controlled_drug'], true) ? 'checked' : '' ?>>
-      <label class="form-check-label" for="stRequiresRp">RP approval recommended</label>
-    </div>
   </div>
   <div class="col-md-4"><label class="form-label">Transport Method</label><input name="transport_method" class="form-control" value="<?= e($d['transport_method']??'') ?>"></div>
   <div class="col-md-4">
@@ -86,9 +62,8 @@ use App\Models\StockTransfer;
     <select name="requested_by" class="form-select"><option value="">—</option><?php foreach ($users as $u): ?><option value="<?= $u['id'] ?>" <?= (int)($d['requested_by']??0)===(int)$u['id']?'selected':'' ?>><?= e($u['name']) ?></option><?php endforeach; ?></select>
   </div>
   <div class="col-md-3">
-    <label class="form-label">Approver</label>
+    <label class="form-label">Approved By RP</label>
     <select name="approved_by" class="form-select <?= isset($errors['approved_by'])?'is-invalid':'' ?>"><option value="">—</option><?php foreach ($users as $u): ?><option value="<?= $u['id'] ?>" <?= (int)($d['approved_by']??0)===(int)$u['id']?'selected':'' ?>><?= e($u['name']) ?></option><?php endforeach; ?></select>
-    <div class="form-text">Routine ambient: warehouse/QA. Cold-chain / CD: mark RP recommended.</div>
   </div>
   <div class="col-md-3"><label class="form-label">Approval Date</label><input type="date" name="approval_date" class="form-control" value="<?= e(substr($d['approval_date']??'',0,10)) ?>"></div>
 </div>

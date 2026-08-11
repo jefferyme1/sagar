@@ -22,14 +22,7 @@
   <div class="form-text">Draft or Under Review only. Prefer <strong>Advance status</strong> on the view to approve/effective.</div>
 </div>
 <input type="hidden" name="approval_status" value="<?= e($d['status'] ?? 'draft') ?>">
-<div class="col-md-4"><label class="form-label">File (PDF/DOC)</label><?php
-  $saName = 'doc_file';
-  $saId = 'document_control_add_file';
-  $saAccept = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.png';
-  $saRequired = false;
-  $saAriaLabel = 'Document control file';
-  require __DIR__ . '/../partials/smart_attachment.php';
-?></div>
+<div class="col-md-4"><label class="form-label">File (PDF/DOC)</label><input type="file" class="form-control" name="doc_file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.png"></div>
 <div class="col-md-4"><label class="form-label">Superseded By ID</label><select class="form-select" name="superseded_by_id"><option value="">— None —</option><?php foreach ($allDocs as $doc): ?><option value="<?= $doc['id'] ?>" <?= $d['superseded_by_id']==$doc['id']?'selected':'' ?>><?= e($doc['document_number']) ?> v<?= e($doc['version']) ?> — <?= e($doc['title']) ?></option><?php endforeach; ?></select></div>
 <div class="col-12"><label class="form-label">Change History</label><textarea class="form-control" name="change_history" rows="2"><?= e($d['change_history']) ?></textarea></div>
 </div></div>

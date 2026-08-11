@@ -107,9 +107,9 @@ function ukDateD(?string $d): string { if (!$d || $d==='0000-00-00') return '—
                 <td><?= $statusBadge[$d['status']] ?? e($d['status']) ?></td>
                 <td>
                     <div class="d-flex gap-1">
-                        <a aria-label="View" href="<?= \App\Core\Url::base() ?>/dispatch/<?= $d['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/dispatch/<?= $d['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('dispatches','edit') && !in_array($d['status'],['delivered','cancelled','void'])): ?>
-                        <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/dispatch/<?= $d['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/dispatch/<?= $d['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
                         <?php endif; ?>
                         <?php if (!in_array($d['status'],['void'],true)): ?>
                         <?php $moduleSlug='dispatches'; $recordId=(int)$d['id']; $recordLabel=$d['dispatch_number']??('Dispatch #'.$d['id']); require __DIR__.'/../partials/void_button.php'; ?>

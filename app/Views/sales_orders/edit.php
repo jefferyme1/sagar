@@ -82,14 +82,7 @@
             <?php if (!empty($so['customer_po_file'])): ?>
             <div class="mb-1"><a href="<?= \App\Core\Url::base() ?>/<?= e($so['customer_po_file']) ?>" target="_blank" class="text-decoration-none"><i class="bi bi-paperclip me-1"></i>Current file — View</a></div>
             <?php endif; ?>
-            <?php
-              $saName = 'customer_po_file';
-              $saId = 'so_edit_customer_po_file';
-              $saAccept = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
-              $saRequired = false;
-              $saAriaLabel = 'Customer purchase order file';
-              require __DIR__ . '/../partials/smart_attachment.php';
-            ?>
+            <input type="file" class="form-control" name="customer_po_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
             <div class="form-text" style="font-size:0.70rem;">Leave empty to keep existing file</div>
         </div>
         <div class="col-md-2">

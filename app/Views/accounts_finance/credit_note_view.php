@@ -75,21 +75,16 @@ $canEdit = hasAccess('credit_notes','edit') && !in_array($status,['void','sent_t
     </div>
     <?php endif; ?>
 
-    <?php if (hasAccess('credit_notes','void') && $status === 'draft'): ?>
+    <?php if (hasAccess('credit_notes','void') && $status !== 'void'): ?>
     <div class="form-card">
       <div class="section-heading">Void</div>
-      <p class="small text-muted mb-2">Draft only. Issued credits cannot be voided (no allocation reversal). SoftLifecycle retains the record.</p>
+      <p class="small text-muted mb-2">SoftLifecycle void with mandatory reason. No hard delete. Header-only record (no line items).</p>
       <form method="POST" onsubmit="var r=prompt('Void this credit note?\nMandatory reason:'); if(!r||!r.trim()){alert('Reason required');return false;} this.querySelector('[name=void_reason]').value=r.trim(); return true;">
         <?php csrfField(); ?>
         <input type="hidden" name="void_id" value="<?= (int)$id ?>">
         <input type="hidden" name="void_reason" value="">
         <button type="submit" class="btn btn-sm btn-outline-warning w-100">Void credit note</button>
       </form>
-    </div>
-    <?php elseif (hasAccess('credit_notes','void') && in_array($status, ['issued', 'sent_to_accountant'], true)): ?>
-    <div class="form-card">
-      <div class="section-heading">Void</div>
-      <p class="small text-muted mb-0">Void blocked for <?= e(\App\Models\CreditNote::STATUSES[$status] ?? $status) ?> credits — no payment allocation reversal engine.</p>
     </div>
     <?php endif; ?>
   </div>

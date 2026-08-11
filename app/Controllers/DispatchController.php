@@ -284,17 +284,17 @@ class DispatchController extends Controller
                 if ($it['quantity_dispatched'] <= 0) $errors["item_{$idx}_qty"] = "Row " . ($idx+1) . ": qty > 0 required.";
                 if(!empty($it['sales_order_item_id'])){$remaining=$model->remainingForSalesOrderItem((int)$it['sales_order_item_id']);if($it['quantity_dispatched']>$remaining+0.0001)$errors["item_{$idx}_qty"]="Row ".($idx+1).": only {$remaining} remains on the customer order.";}
                 if ($it['batch_id']) {
-                    $bchk = $db->prepare("SELECT id, quantity_available, status, product_id, expiry_date FROM stock_batches WHERE id = ?");
+                    $bchk = $db->prepare("SELECT quantity_available, status, product_id FROM stock_batches WHERE id = ?");
                     $bchk->execute([$it['batch_id']]);
-                    $brow = $bchk->fetch(\PDO::FETCH_ASSOC);
+                    $brow = $bchk->fetch();
                     if (!$brow) {
                         $errors["item_{$idx}_batch"] = "Row " . ($idx+1) . ": batch not found.";
-                    } elseif (!\App\Models\StockBatch::isOutboundSaleable($brow)) {
-                        $st = (string)($brow['status'] ?? '?');
-                        $errors["item_{$idx}_batch"] = "Row " . ($idx+1) . ": batch not saleable (status {$st}"
-                            . (!empty($brow['expiry_date']) && $brow['expiry_date'] < date('Y-m-d') ? ', expired' : '')
-                            . "). Quarantined / restricted stock cannot be bound to a dispatch.";
-                    } elseif ((float)$brow['quantity_available'] < $it['quantity_dispatched'] && in_array($d['status'], ['ready','dispatched','collected','delivered'], true)) {
+                    } elseif ($brow['status'] !== 'available' && !in_array($d['status'], ['draft','ready'], true)) {
+                        // For draft/ready we allow any batch, but for dispatched we require available
+                        if (in_array($d['status'], ['dispatched','collected','delivered'], true)) {
+                            $errors["item_{$idx}_batch"] = "Row " . ($idx+1) . ": batch not available (status {$brow['status']}) for dispatch.";
+                        }
+                    } elseif ((float)$brow['quantity_available'] < $it['quantity_dispatched'] && in_array($d['status'], ['dispatched','collected','delivered'], true)) {
                         $errors["item_{$idx}_batch"] = "Row " . ($idx+1) . ": batch only has {$brow['quantity_available']} available, requested {$it['quantity_dispatched']}.";
                     }
                 }
@@ -438,33 +438,7 @@ class DispatchController extends Controller
                 $errors['status'] = 'Invalid status transition. Use Advance status on the view for forward steps.';
             }
             if (empty($postedItems)) $errors['items'] = 'At least one line required.';
-            foreach ($postedItems as $idx => $it) {
-                if ($it['product_name'] === '') {
-                    $errors["item_{$idx}_name"] = "Row " . ($idx + 1) . ": product name required.";
-                }
-                if ($it['quantity_dispatched'] <= 0) {
-                    $errors["item_{$idx}_qty"] = "Row " . ($idx + 1) . ": qty > 0 required.";
-                }
-                if (!empty($it['sales_order_item_id'])) {
-                    $remaining = $model->remainingForSalesOrderItem((int)$it['sales_order_item_id'], $id);
-                    if ($it['quantity_dispatched'] > $remaining + 0.0001) {
-                        $errors["item_{$idx}_qty"] = "Row " . ($idx + 1) . ": only {$remaining} remains on the customer order.";
-                    }
-                }
-                if (!empty($it['batch_id'])) {
-                    $bchk = $db->prepare('SELECT id, quantity_available, status, expiry_date FROM stock_batches WHERE id = ?');
-                    $bchk->execute([(int)$it['batch_id']]);
-                    $brow = $bchk->fetch(\PDO::FETCH_ASSOC);
-                    if (!$brow) {
-                        $errors["item_{$idx}_batch"] = "Row " . ($idx + 1) . ": batch not found.";
-                    } elseif (!\App\Models\StockBatch::isOutboundSaleable($brow)) {
-                        $st = (string)($brow['status'] ?? '?');
-                        $errors["item_{$idx}_batch"] = "Row " . ($idx + 1) . ": batch not saleable (status {$st}). Quarantined / restricted stock cannot be bound to a dispatch.";
-                    } elseif ((float)$brow['quantity_available'] < $it['quantity_dispatched'] && in_array($d['status'], ['ready', 'dispatched', 'collected', 'delivered'], true)) {
-                        $errors["item_{$idx}_batch"] = "Row " . ($idx + 1) . ": batch only has {$brow['quantity_available']} available, requested {$it['quantity_dispatched']}.";
-                    }
-                }
-            }
+            foreach($postedItems as $idx=>$it){if($it['product_name']==='')$errors["item_{$idx}_name"]="Row ".($idx+1).": product name required.";if($it['quantity_dispatched']<=0)$errors["item_{$idx}_qty"]="Row ".($idx+1).": qty > 0 required.";if(!empty($it['sales_order_item_id'])){$remaining=$model->remainingForSalesOrderItem((int)$it['sales_order_item_id'],$id);if($it['quantity_dispatched']>$remaining+0.0001)$errors["item_{$idx}_qty"]="Row ".($idx+1).": only {$remaining} remains on the customer order.";}}
             if(in_array($d['status'],['dispatched','collected','delivered'],true)&&((int)$d['number_of_boxes']+(int)$d['number_of_pallets']<=0))$errors['number_of_boxes']='Record at least one box or pallet.';
             if(in_array($d['status'],['collected','delivered'],true)){if($d['handover_temperature']==='')$errors['handover_temperature']='Handover temperature is required.';if(!$d['signed_by_name']||!$d['signed_at'])$errors['signed_by_name']='Signer name and signed date/time are required.';if(empty($d['signed_consignment_file']))$errors['signed_consignment_file']='Upload the signed consignment PDF/photo as proof.';}
 

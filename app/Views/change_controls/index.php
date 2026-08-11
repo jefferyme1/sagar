@@ -74,12 +74,12 @@ function ukDateCC(?string $d): string { if (!$d || $d==='0000-00-00') return 'â€
                 <td><?= $statusBadge[$cc['status']] ?? e($cc['status']) ?></td>
                 <td>
                     <div class="d-flex gap-1">
-                        <a aria-label="View" href="<?= \App\Core\Url::base() ?>/change-control/<?= $cc['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/change-control/<?= $cc['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('change_controls','edit') && !in_array($cc['status'],['closed','void'])): ?>
-                        <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/change-control/<?= $cc['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/change-control/<?= $cc['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
                         <?php endif; ?>
-                        <?php if (hasAccess('change_controls','delete') && $cc['status'] !== 'void'): ?>
-                        <?php $moduleSlug='change_controls'; $recordId=(int)$cc['id']; $recordLabel=$cc['change_number']; require __DIR__.'/../partials/void_button.php'; ?>
+                        <?php if (hasAccess('change_controls','void') && $cc['status'] !== 'void'): ?>
+                        <?php $moduleSlug='change_controls'; $recordId=(int)$cc['id']; $recordLabel=$cc['change_number']; $voidButtonRequiredAction='void'; require __DIR__.'/../partials/void_button.php'; unset($voidButtonRequiredAction); ?>
                         <?php endif; ?>
                     </div>
                 </td>

@@ -84,8 +84,15 @@ function wtd(?string $d): string
             <?php if (hasAccess('workflow_tasks', 'edit') && !in_array($r['status'], ['void', 'completed'], true)): ?>
               <a class="btn btn-sm btn-outline-secondary" href="<?= \App\Core\Url::base() ?>/workflow-tasks/<?= (int)$r['id'] ?>/edit"><i class="bi bi-pencil"></i></a>
             <?php endif; ?>
-            <?php if (hasAccess('workflow_tasks', 'delete') && $r['status'] !== 'void'): ?>
-              <?php $moduleSlug = 'workflow_tasks'; $recordId = (int)$r['id']; $recordLabel = $r['task_number']; require __DIR__ . '/../partials/void_button.php'; ?>
+            <?php if (hasAccess('workflow_tasks', 'void') && $r['status'] !== 'void'): ?>
+              <?php
+              $moduleSlug = 'workflow_tasks';
+              $recordId = (int)$r['id'];
+              $recordLabel = $r['task_number'];
+              $voidButtonRequiredAction = 'void';
+              require __DIR__ . '/../partials/void_button.php';
+              unset($voidButtonRequiredAction);
+              ?>
             <?php endif; ?>
           </td>
         </tr>

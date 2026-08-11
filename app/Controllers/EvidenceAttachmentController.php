@@ -17,7 +17,7 @@ class EvidenceAttachmentController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('evidence_attachments', 'delete');
+            $this->requireAccess('evidence_attachments', 'void');
             $result = EvidenceService::void((int)$_POST['void_id'], trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Evidence voided. Record retained for audit.');
@@ -85,7 +85,7 @@ class EvidenceAttachmentController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('evidence_attachments', 'delete');
+            $this->requireAccess('evidence_attachments', 'void');
             $result = EvidenceService::void($id, trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Evidence voided. Record retained for audit.');

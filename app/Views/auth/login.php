@@ -431,28 +431,14 @@
                  placeholder="Password"
                  autocomplete="current-password" required>
           <label for="loginPassword"><i class="bi bi-lock me-2 text-muted"></i>Password</label>
-          <button aria-label="Show hide password" type="button" class="input-icon" id="pwdToggle" title="Show/hide password" tabindex="-1">
+          <button type="button" class="input-icon" id="pwdToggle" title="Show/hide password" tabindex="-1">
             <i class="bi bi-eye" id="pwdToggleIcon"></i>
           </button>
         </div>
 
-        <?php
-        $loginSettings = getSiteSettings();
-        $loginContactEmail = $loginSettings['contact_email'] ?? '';
-        $loginHelpNote = $loginSettings['support_hours'] ?? '';
-        $loginSiteName = $loginSettings['site_name'] ?? 'GDP Portal';
-        ?>
-        <div class="mb-4" style="font-size:0.83rem;color:#5A6A7A;margin:0">
-          Forgot your password?
-          <?php if ($loginContactEmail): ?>
-          <a href="mailto:<?= e($loginContactEmail) ?>?subject=<?= rawurlencode('Password reset request — ' . $loginSiteName) ?>" class="text-decoration-underline">
-            Contact your administrator
-          </a>
-          <?php if ($loginHelpNote): ?><span style="display:block;font-size:0.76rem;margin-top:2px;"><?= e($loginHelpNote) ?></span><?php endif; ?>
-          <?php else: ?>
-          Contact your administrator.
-          <?php endif; ?>
-        </div>
+        <p class="mb-4" style="font-size:0.83rem;color:#6B7A8D;margin:0">
+          Forgot your password? Contact your administrator.
+        </p>
 
         <!-- Submit -->
         <button type="submit" class="btn-login" id="loginBtn">

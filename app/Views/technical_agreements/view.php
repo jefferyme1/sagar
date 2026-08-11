@@ -20,8 +20,7 @@ $partyBadge = [
         <h1><?= e($row['agreement_number']) ?></h1>
         <p class="text-muted mb-0"><?= e($row['party_name']) ?> · <?= e($row['agreement_type']) ?> · <?= e(\App\Models\TechnicalAgreement::DIRECTIONS[$row['direction'] ?? ''] ?? ($row['direction'] ?? 'outbound')) ?></p>
     </div>
-    <div class="d-flex gap-2 flex-wrap">
-        <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print / PDF</button>
+    <div class="d-flex gap-2">
         <?php if ($canEdit && !in_array($row['status'], ['superseded', 'void'], true)): ?>
         <a class="btn btn-primary" href="<?= \App\Core\Url::base() ?>/technical-agreement/<?= (int)$id ?>/edit">Edit header</a>
         <?php endif; ?>
@@ -40,45 +39,36 @@ $partyBadge = [
     <div class="col-lg-8">
         <div class="form-card mb-3">
             <div class="section-heading">GDP Responsibility Matrix</div>
-            <p class="text-muted small mb-3">Click <strong>AARJAY</strong>, <strong>Counterparty</strong>, <strong>Shared</strong> or <strong>N/A</strong> for each row (like a paper TA checklist). Save when finished.</p>
-            <form method="POST" id="taMatrixForm">
+            <p class="text-muted small mb-3">Structured AARJAY / Counterparty / Shared / N/A rows. Free-text summary below remains narrative only — this matrix is the controlled source.</p>
+            <form method="POST">
                 <?php csrfField(); ?>
                 <input type="hidden" name="save_matrix" value="1">
                 <div class="table-responsive">
                     <table class="table table-sm align-middle" style="font-size:0.82rem">
                         <thead>
                             <tr>
-                                <th style="min-width:200px">Responsibility</th>
-                                <th style="min-width:220px">Who is responsible?</th>
+                                <th style="min-width:160px">Responsibility</th>
+                                <th style="min-width:120px">Party</th>
                                 <th>Obligation / evidence</th>
-                                <th style="min-width:100px">Site</th>
+                                <th style="min-width:110px">Site</th>
+                                <th>SLA</th>
+                                <th>Flags</th>
                             </tr>
                         </thead>
                         <tbody>
-                        <?php
-                        $prevGroup = '';
-                        foreach ($responsibilities as $r):
-                            $rid = (int)$r['id'];
-                            $code = (string)($r['responsibility_code'] ?? '');
-                            $group = preg_match('/^(r\d+)/i', $code, $gm) ? strtoupper($gm[1]) : '';
-                            if ($group !== '' && $group !== $prevGroup):
-                                $prevGroup = $group;
-                        ?>
-                            <tr class="table-light"><td colspan="4"><strong><?= e($group) ?> — section</strong></td></tr>
-                        <?php endif; ?>
+                        <?php foreach ($responsibilities as $r): $rid = (int)$r['id']; ?>
                             <tr>
                                 <td>
                                     <strong><?= e($r['responsibility_label']) ?></strong>
-                                    <div class="text-muted" style="font-size:0.72rem"><?= e($code) ?></div>
+                                    <div class="text-muted" style="font-size:0.72rem"><?= e($r['responsibility_code']) ?></div>
                                 </td>
                                 <td>
-                                    <input type="hidden" name="resp[<?= $rid ?>][responsible_party]" class="ta-party-value" value="<?= e($r['responsible_party'] ?? 'not_applicable') ?>">
                                     <?php if ($canEdit): ?>
-                                    <div class="ta-party-chips" data-row="<?= $rid ?>">
-                                      <?php foreach ($partyLabels as $k => $lab): ?>
-                                      <button type="button" class="ta-party-chip<?= ($r['responsible_party'] ?? '') === $k ? ' is-active' : '' ?>" data-party="<?= e($k) ?>"><?= e($lab) ?></button>
-                                      <?php endforeach; ?>
-                                    </div>
+                                    <select name="resp[<?= $rid ?>][responsible_party]" class="form-select form-select-sm">
+                                        <?php foreach ($partyLabels as $k => $lab): ?>
+                                        <option value="<?= e($k) ?>" <?= ($r['responsible_party'] ?? '') === $k ? 'selected' : '' ?>><?= e($lab) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
                                     <?php else: ?>
                                     <span class="badge bg-<?= $partyBadge[$r['responsible_party']] ?? 'secondary' ?>"><?= e($partyLabels[$r['responsible_party']] ?? $r['responsible_party']) ?></span>
                                     <?php endif; ?>
@@ -87,10 +77,6 @@ $partyBadge = [
                                     <?php if ($canEdit): ?>
                                     <textarea name="resp[<?= $rid ?>][obligation_detail]" class="form-control form-control-sm" rows="2"><?= e($r['obligation_detail'] ?? '') ?></textarea>
                                     <input type="text" name="resp[<?= $rid ?>][required_evidence]" class="form-control form-control-sm mt-1" placeholder="Required evidence" value="<?= e($r['required_evidence'] ?? '') ?>">
-                                    <input type="hidden" name="resp[<?= $rid ?>][sla_timescale]" value="<?= e($r['sla_timescale'] ?? '') ?>">
-                                    <input type="hidden" name="resp[<?= $rid ?>][escalation_contact]" value="<?= e($r['escalation_contact'] ?? '') ?>">
-                                    <input type="hidden" name="resp[<?= $rid ?>][audit_right]" value="<?= !empty($r['audit_right']) ? '1' : '0' ?>">
-                                    <input type="hidden" name="resp[<?= $rid ?>][acknowledged]" value="<?= !empty($r['acknowledged']) ? '1' : '0' ?>">
                                     <?php else: ?>
                                     <?= nl2br(e($r['obligation_detail'] ?: '—')) ?>
                                     <?php endif; ?>
@@ -107,10 +93,26 @@ $partyBadge = [
                                     <?= e($r['site_code'] ?: ($r['site_name'] ?: '—')) ?>
                                     <?php endif; ?>
                                 </td>
+                                <td>
+                                    <?php if ($canEdit): ?>
+                                    <input type="text" name="resp[<?= $rid ?>][sla_timescale]" class="form-control form-control-sm" value="<?= e($r['sla_timescale'] ?? '') ?>" placeholder="e.g. 24h">
+                                    <input type="text" name="resp[<?= $rid ?>][escalation_contact]" class="form-control form-control-sm mt-1" value="<?= e($r['escalation_contact'] ?? '') ?>" placeholder="Escalation">
+                                    <?php else: ?>
+                                    <?= e($r['sla_timescale'] ?: '—') ?>
+                                    <?php endif; ?>
+                                </td>
+                                <td style="white-space:nowrap">
+                                    <?php if ($canEdit): ?>
+                                    <div class="form-check"><input class="form-check-input" type="checkbox" name="resp[<?= $rid ?>][audit_right]" value="1" <?= !empty($r['audit_right']) ? 'checked' : '' ?>><label class="form-check-label">Audit</label></div>
+                                    <div class="form-check"><input class="form-check-input" type="checkbox" name="resp[<?= $rid ?>][acknowledged]" value="1" <?= !empty($r['acknowledged']) ? 'checked' : '' ?>><label class="form-check-label">Ack</label></div>
+                                    <?php else: ?>
+                                    <?= !empty($r['audit_right']) ? 'Audit ' : '' ?><?= !empty($r['acknowledged']) ? 'Ack' : '—' ?>
+                                    <?php endif; ?>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
                         <?php if (empty($responsibilities)): ?>
-                            <tr><td colspan="4" class="text-muted">No matrix rows yet.</td></tr>
+                            <tr><td colspan="6" class="text-muted">No matrix rows yet.</td></tr>
                         <?php endif; ?>
                         </tbody>
                     </table>
@@ -119,22 +121,6 @@ $partyBadge = [
                 <div class="text-end mt-2"><button type="submit" class="btn btn-primary">Save matrix</button></div>
                 <?php endif; ?>
             </form>
-            <script>
-            (function () {
-              document.querySelectorAll('.ta-party-chips').forEach(function (wrap) {
-                wrap.addEventListener('click', function (e) {
-                  var btn = e.target.closest('.ta-party-chip');
-                  if (!btn) return;
-                  var row = wrap.closest('tr');
-                  var hidden = row && row.querySelector('.ta-party-value');
-                  if (!hidden) return;
-                  hidden.value = btn.getAttribute('data-party') || '';
-                  wrap.querySelectorAll('.ta-party-chip').forEach(function (b) { b.classList.remove('is-active'); });
-                  btn.classList.add('is-active');
-                });
-              });
-            })();
-            </script>
         </div>
 
         <div class="form-card">
@@ -230,15 +216,7 @@ $partyBadge = [
                 <option value="<?= e($k) ?>"><?= e($lab) ?></option>
                 <?php endforeach; ?>
               </select>
-              <?php
-                $saName = 'attachment_file';
-                $saId = 'ta_view_attachment_file';
-                $saAccept = '.pdf,.doc,.docx,.jpg,.jpeg,.png';
-                $saRequired = true;
-                $saClass = 'form-control-sm mb-2';
-                $saAriaLabel = 'Technical agreement attachment';
-                require __DIR__ . '/../partials/smart_attachment.php';
-              ?>
+              <input type="file" name="attachment_file" class="form-control form-control-sm mb-2" required>
               <input type="text" name="attachment_notes" class="form-control form-control-sm mb-2" placeholder="Notes (optional)">
               <button class="btn btn-sm btn-primary w-100">Upload</button>
             </form>

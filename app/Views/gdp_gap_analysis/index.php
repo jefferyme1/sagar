@@ -81,8 +81,8 @@ function ukDateGap(?string $d): string
             <td><span class="text-success"><?= (int)$a['green_count'] ?></span> / <span class="text-warning"><?= (int)$a['amber_count'] ?></span> / <span class="text-danger"><?= (int)$a['red_count'] ?></span></td>
             <td class="d-flex gap-1">
               <a class="btn btn-sm btn-outline-primary" href="<?= \App\Core\Url::base() ?>/gdp-gap-analysis/<?= (int)$a['id'] ?>">View</a>
-              <?php if (hasAccess('gdp_gap_analysis', 'delete') && ($a['status'] ?? '') !== 'void'): ?>
-                <?php $moduleSlug = 'gdp_gap_analysis'; $recordId = (int)$a['id']; $recordLabel = $a['analysis_number']; require __DIR__ . '/../partials/void_button.php'; ?>
+              <?php if (hasAccess('gdp_gap_analysis', 'void') && ($a['status'] ?? '') !== 'void'): ?>
+                <?php $moduleSlug = 'gdp_gap_analysis'; $recordId = (int)$a['id']; $recordLabel = $a['analysis_number']; $voidButtonRequiredAction = 'void'; require __DIR__ . '/../partials/void_button.php'; unset($voidButtonRequiredAction); ?>
               <?php endif; ?>
             </td>
           </tr>

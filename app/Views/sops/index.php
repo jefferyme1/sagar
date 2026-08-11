@@ -64,12 +64,12 @@ function ukDateSOP(?string $d): string { if (!$d || $d==='0000-00-00') return 'â
                 <td><?= $statusBadge[$sop['status']] ?? e($sop['status']) ?></td>
                 <td>
                     <div class="d-flex gap-1">
-                        <a aria-label="View" href="<?= \App\Core\Url::base() ?>/sop/<?= $sop['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/sop/<?= $sop['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('sops','edit') && !in_array($sop['status'],['superseded','void'])): ?>
-                        <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/sop/<?= $sop['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/sop/<?= $sop['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
                         <?php endif; ?>
-                        <?php if (hasAccess('sops','delete') && $sop['status'] !== 'void'): ?>
-                        <?php $moduleSlug='sops'; $recordId=(int)$sop['id']; $recordLabel=$sop['sop_number']; require __DIR__.'/../partials/void_button.php'; ?>
+                        <?php if (hasAccess('sops','void') && $sop['status'] !== 'void'): ?>
+                        <?php $moduleSlug='sops'; $recordId=(int)$sop['id']; $recordLabel=$sop['sop_number']; $voidButtonRequiredAction='void'; require __DIR__.'/../partials/void_button.php'; unset($voidButtonRequiredAction); ?>
                         <?php endif; ?>
                     </div>
                 </td>

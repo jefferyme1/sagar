@@ -29,16 +29,17 @@ if (!empty($errors['db'])): ?>
         <div class="row g-3">
             <div class="col-md-4">
                 <label class="form-label">Supplier <span class="text-danger">*</span></label>
-                <?php
-                  $lookupName='supplier_id'; $lookupType='supplier'; $lookupId='';
-                  $lookupValue=(string)(int)($d['supplier_id']??0) ?: '';
-                  $lookupLabel=lookupLabelFromList($suppliers??[], $d['supplier_id']??0, 'company_name');
-                  $lookupRequired=true; $lookupPlaceholder='Type to search supplier…';
-                  $lookupErrors=$errors['supplier_id']??''; $lookupValueMode='id'; $lookupFilterSelector=''; $lookupExtraClass='';
-                  require __DIR__.'/../partials/lookup_picker.php';
-                ?>
+                <select class="form-select <?= isset($errors['supplier_id']) ? 'is-invalid' : '' ?>"
+                        name="supplier_id">
+                    <option value="">— Select Supplier —</option>
+                    <?php foreach ($suppliers as $s): ?>
+                    <option value="<?= $s['id'] ?>" <?= (int)$d['supplier_id'] === (int)$s['id'] ? 'selected' : '' ?>>
+                        <?= e($s['company_name']) ?>
+                    </option>
+                    <?php endforeach; ?>
+                </select>
                 <?php if (isset($errors['supplier_id'])): ?>
-                <div class="invalid-feedback d-block"><?= e($errors['supplier_id']) ?></div>
+                <div class="invalid-feedback"><?= e($errors['supplier_id']) ?></div>
                 <?php endif; ?>
             </div>
             <div class="col-md-2">
@@ -153,7 +154,7 @@ if (!empty($errors['db'])): ?>
                                readonly style="background:#f8fafc;">
                     </td>
                     <td>
-                        <button aria-label="Remove row" type="button" class="btn btn-sm btn-outline-danger remove-row-btn" title="Remove row">
+                        <button type="button" class="btn btn-sm btn-outline-danger remove-row-btn" title="Remove row">
                             <i class="bi bi-trash"></i>
                         </button>
                     </td>

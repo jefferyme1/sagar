@@ -87,8 +87,6 @@ class StockTransferController extends Controller
                 'batch_id' => '',
                 'quantity' => '1',
                 'reason' => '',
-                'purpose' => 'wholesale_site_transfer',
-                'requires_rp_approval' => '0',
                 'transport_method' => 'Internal controlled transfer',
                 'temperature_requirement' => 'ambient',
                 'requested_by' => (int)Session::get('user_id'),
@@ -115,14 +113,10 @@ class StockTransferController extends Controller
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
             foreach (array_keys($d) as $k) {
-                if (!in_array($k, ['id', 'created_at', 'updated_at', 'created_by', 'product_id', 'batch_number', 'expiry_date', 'destination_batch_id', 'processed_at', 'void_reason', 'from_site', 'to_site', 'supplier_invoice_id', 'supplier_invoice_item_id', 'trade_case_id'], true)) {
+                if (!in_array($k, ['id', 'created_at', 'updated_at', 'created_by', 'product_id', 'batch_number', 'expiry_date', 'destination_batch_id', 'processed_at', 'void_reason', 'from_site', 'to_site'], true)) {
                     $d[$k] = trim($_POST[$k] ?? '');
                 }
             }
-            if (isset($_POST['purpose'])) {
-                $d['purpose'] = trim((string)$_POST['purpose']);
-            }
-            $d['requires_rp_approval'] = !empty($_POST['requires_rp_approval']) ? '1' : '0';
             // Form status limited to early states
             if (!in_array($d['status'], ['draft', 'pending_approval', 'approved'], true)) {
                 $d['status'] = 'draft';

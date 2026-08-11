@@ -45,7 +45,7 @@ class AssetPurchaseController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess('asset_purchases', 'delete');
+            $this->requireAccess('asset_purchases', 'void');
             $result = $m->voidRecord($id, trim((string)($_POST['void_reason'] ?? '')));
             if ($result['ok']) {
                 Session::flash('flash_success', 'Asset purchase voided. Record retained for audit.');

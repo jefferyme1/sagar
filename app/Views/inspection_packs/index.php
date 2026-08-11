@@ -47,8 +47,15 @@ $statusBadge = [
             <?php if (hasAccess('inspection_packs', 'edit') && $r['status'] !== 'void'): ?>
               <a class="btn btn-sm btn-outline-secondary" href="<?= \App\Core\Url::base() ?>/inspection-pack/<?= (int)$r['id'] ?>/edit">Edit</a>
             <?php endif; ?>
-            <?php if (hasAccess('inspection_packs', 'delete') && $r['status'] !== 'void'): ?>
-              <?php $moduleSlug = 'inspection_packs'; $recordId = (int)$r['id']; $recordLabel = $r['pack_number']; require __DIR__ . '/../partials/void_button.php'; ?>
+            <?php if (hasAccess('inspection_packs', 'void') && $r['status'] !== 'void'): ?>
+              <?php
+              $moduleSlug = 'inspection_packs';
+              $recordId = (int)$r['id'];
+              $recordLabel = $r['pack_number'];
+              $voidButtonRequiredAction = 'void';
+              require __DIR__ . '/../partials/void_button.php';
+              unset($voidButtonRequiredAction);
+              ?>
             <?php endif; ?>
           </td>
         </tr>

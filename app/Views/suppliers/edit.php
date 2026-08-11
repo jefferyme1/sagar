@@ -422,17 +422,6 @@
                            value="<?= e($d['credit_limit']) ?>" min="0" step="0.01">
                 </div>
             </div>
-            <div class="col-md-3">
-                <label class="form-label">Direct debit day</label>
-                <input type="number" class="form-control" name="direct_debit_day"
-                       value="<?= e($d['direct_debit_day'] ?? '') ?>" min="1" max="28" placeholder="e.g. 15">
-                <div class="form-text">Day of month (1–28). Used on Cash Flow calendar.</div>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Warn at % used</label>
-                <input type="number" class="form-control" name="credit_warning_pct"
-                       value="<?= e($d['credit_warning_pct'] ?? '80') ?>" min="50" max="95" step="1">
-            </div>
         </div>
     </div>
 

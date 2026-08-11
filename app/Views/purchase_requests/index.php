@@ -115,9 +115,9 @@ function ukDatePR(?string $d): string { if (!$d || $d==='0000-00-00') return 'â€
                 <td><?= $statusBadge[$pr['status']] ?? e($pr['status']) ?></td>
                 <td>
                     <div class="d-flex gap-1">
-                        <a aria-label="View" href="<?= \App\Core\Url::base() ?>/purchase-request/<?= $pr['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/purchase-request/<?= $pr['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('purchase_requests','edit') && !in_array($pr['status'],['fully_received','cancelled','void'])): ?>
-                        <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/purchase-request/<?= $pr['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/purchase-request/<?= $pr['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
                         <?php endif; ?>
                         <?php if (($pr['status'] ?? '') !== 'void'): ?>
                         <?php $moduleSlug='purchase_requests'; $recordId=(int)$pr['id']; $recordLabel=$pr['request_number']??('PR #'.$pr['id']); require __DIR__.'/../partials/void_button.php'; ?>

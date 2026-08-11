@@ -39,69 +39,6 @@ class RpPortal extends Model
         ];
     }
 
-    /**
-     * Non-void customer/supplier dossiers awaiting RP (site-scoped via Qualification).
-     * Does not grant decide authority — count/list only.
-     */
-    public function countPartnerDossiersPendingRp(): int
-    {
-        return (new Qualification())->countPendingRpDossiers();
-    }
-
-    /**
-     * Preview queue for RP Portal review workbench.
-     * Reuses Qualification::rows(queue=awaiting_rp); deterministic order; capped length.
-     *
-     * @return list<array<string,mixed>>
-     */
-    public function partnerDossiersAwaitingRp(int $limit = 10): array
-    {
-        $limit = max(1, min(10, $limit));
-        try {
-            $rows = (new Qualification())->rows(['queue' => 'awaiting_rp']);
-        } catch (\Throwable $e) {
-            return [];
-        }
-
-        usort($rows, static function (array $a, array $b): int {
-            $sa = self::sortableDateTime($a['submitted_at'] ?? null);
-            $sb = self::sortableDateTime($b['submitted_at'] ?? null);
-            if ($sa !== $sb) {
-                // Empty submitted_at sorts after real timestamps (nulls last).
-                if ($sa === '') {
-                    return 1;
-                }
-                if ($sb === '') {
-                    return -1;
-                }
-                return $sa <=> $sb;
-            }
-            $ra = self::sortableDateTime($a['review_due_date'] ?? null);
-            $rb = self::sortableDateTime($b['review_due_date'] ?? null);
-            if ($ra !== $rb) {
-                if ($ra === '') {
-                    return 1;
-                }
-                if ($rb === '') {
-                    return -1;
-                }
-                return $ra <=> $rb;
-            }
-            return ((int)($a['id'] ?? 0)) <=> ((int)($b['id'] ?? 0));
-        });
-
-        return array_slice($rows, 0, $limit);
-    }
-
-    private static function sortableDateTime(mixed $value): string
-    {
-        $s = trim((string)$value);
-        if ($s === '' || str_starts_with($s, '0000-00-00')) {
-            return '';
-        }
-        return $s;
-    }
-
     /** Active staff for message-to-staff form. */
     public function staffUsers(): array
     {

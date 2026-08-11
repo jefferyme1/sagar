@@ -3,7 +3,7 @@ use App\Models\ExportHistory;
 flash('flash_success'); flash('flash_error');
 $st = (string)($row['status'] ?? 'generated');
 $canEdit = hasAccess('export_history', 'edit');
-$canVoid = hasAccess('export_history', 'delete');
+$canVoid = hasAccess('export_history', 'void');
 $nextStatuses = $nextStatuses ?? [];
 ?>
 <div class="page-header">

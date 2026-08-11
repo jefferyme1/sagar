@@ -194,11 +194,7 @@ class CustomerInvoiceController extends Controller
             }
         }
 
-        $party = [];
-        if (!$id && !empty($d['customer_id'])) {
-            $party = (new Customer())->find((int)$d['customer_id']) ?: [];
-        }
-        if (!$id) PaymentTermHelper::apply($d, 'invoice_date', 'due_date', 'upfront', $party);
+        if (!$id) PaymentTermHelper::apply($d, 'invoice_date', 'due_date', 'upfront');
         $invoiceItems = $id ? $m->items($id) : $sourceItems;
         if (!$id && !empty($d['sales_order_id'])) {
             try {
@@ -224,33 +220,6 @@ class CustomerInvoiceController extends Controller
             $invoiceItems = [['product_id'=>0,'product_name'=>'','batch_mode'=>'pending','stock_batch_id'=>0,'batch_number'=>'','expiry_date'=>'','quantity'=>1,'rate'=>0,'discount_percent'=>0,'discount_rebate_per_unit'=>0,'vat_rate'=>20,'vat_amount'=>0,'line_total'=>0,'notes'=>'']];
         }
 
-        // For new proforma from SO: prefer pending batch so GRN is not required yet.
-        if (!$id && ($d['invoice_type'] ?? '') === 'proforma') {
-            foreach ($invoiceItems as &$seedItem) {
-                if (empty($seedItem['stock_batch_id'])) {
-                    $seedItem['batch_mode'] = 'pending';
-                    $seedItem['batch_number'] = $seedItem['batch_number'] ?? '';
-                    $seedItem['expiry_date'] = $seedItem['expiry_date'] ?? '';
-                }
-            }
-            unset($seedItem);
-        }
-
-        $linkedSoPoDate = null;
-        $linkedSoPoAgeDays = null;
-        $soIdForPo = (int)($d['sales_order_id'] ?? 0);
-        if ($soIdForPo > 0) {
-            try {
-                $soPo = (new SalesOrder())->find($soIdForPo);
-                $linkedSoPoDate = $soPo['customer_po_date'] ?? null;
-                $linkedSoPoAgeDays = SalesOrder::customerPoAgeDays(
-                    $linkedSoPoDate,
-                    substr((string)($d['invoice_date'] ?? date('Y-m-d')), 0, 10)
-                );
-            } catch (\Throwable $e) {
-            }
-        }
-
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
             foreach (array_keys($d) as $k) {
@@ -262,11 +231,7 @@ class CustomerInvoiceController extends Controller
             $d['net_amount'] = array_sum(array_column($invoiceItems, 'line_total'));
             $d['vat_amount'] = array_sum(array_column($invoiceItems, 'vat_amount'));
             $d['gross_amount'] = $d['net_amount'] + $d['vat_amount'];
-            $party = [];
-            if (!empty($d['customer_id'])) {
-                $party = (new Customer())->find((int)$d['customer_id']) ?: [];
-            }
-            PaymentTermHelper::apply($d, 'invoice_date', 'due_date', 'upfront', $party);
+            PaymentTermHelper::apply($d, 'invoice_date', 'due_date', 'upfront');
             $d['batch_details_added'] = $invoiceItems && !array_filter($invoiceItems, fn($i) => $i['batch_mode'] === 'pending');
             $d['final_invoice_generated'] = $d['invoice_type'] === 'final' ? 1 : 0;
             if (!$d['customer_id']) {
@@ -289,47 +254,11 @@ class CustomerInvoiceController extends Controller
                     break;
                 }
             }
-            // Proforma: keep pending when staff left batch unknown (do not invent stock).
-            if (($d['invoice_type'] ?? '') === 'proforma') {
-                foreach ($invoiceItems as &$pi) {
-                    if (($pi['batch_mode'] ?? '') === '') {
-                        $pi['batch_mode'] = 'pending';
-                    }
-                }
-                unset($pi);
-                $d['batch_details_added'] = $invoiceItems && !array_filter($invoiceItems, fn($i) => $i['batch_mode'] === 'pending');
-            }
-            // Final tax invoice: customer PO must be dated and ≤ 30 days old (vs invoice date).
-            if (($d['invoice_type'] ?? '') === 'final') {
-                $soIdGate = (int)($d['sales_order_id'] ?? 0);
-                $poDateGate = null;
-                if ($soIdGate > 0) {
-                    $soRow = (new \App\Models\SalesOrder())->find($soIdGate);
-                    $poDateGate = $soRow['customer_po_date'] ?? null;
-                }
-                $block = \App\Models\SalesOrder::customerPoFinalInvoiceBlockReason(
-                    $poDateGate,
-                    substr((string)($d['invoice_date'] ?? date('Y-m-d')), 0, 10)
-                );
-                if ($block !== null) {
-                    $errors['customer_po'] = $block;
-                }
-            }
             if (empty($errors)) {
                 $wasNew=!$id;
                 $id ? $m->update($id, $d) : $id = $m->create($d, (int)Session::get('user_id'));
                 $m->saveItems($id, $invoiceItems);
                 if (!empty($d['source_proforma_id'])) $m->markProformaConverted((int)$d['source_proforma_id']);
-                $uid = (int)Session::get('user_id');
-                \App\Services\TradeCaseLinker::linkDocument(
-                    'customer_invoices',
-                    (int)$id,
-                    'customer_invoice',
-                    (int)($d['sales_order_id'] ?? 0) ?: null,
-                    null,
-                    (($d['invoice_type'] ?? '') === 'proforma') ? 'proforma' : 'final',
-                    $uid
-                );
                 $this->logActivity($wasNew?'CREATE':'UPDATE','Customer Invoices',($wasNew?'Created ':'Updated ').$d['invoice_type'].' invoice #'.$id,['record_id'=>$id,'record_type'=>'customer_invoice','new_values'=>array_merge($d,['line_count'=>count($invoiceItems)]),'retention_flag'=>1]);
                 Session::flash('flash_success', 'Customer invoice saved.');
                 $this->redirect('customer_invoice_view', ['id' => $id]);
@@ -346,9 +275,6 @@ class CustomerInvoiceController extends Controller
             'sites' => $m->siteProfiles(),
             'displayItems' => $invoiceItems,
             'id' => $id,
-            'tradeInvoiceType' => (string)($d['invoice_type'] ?? 'proforma'),
-            'linkedSoPoDate' => $linkedSoPoDate ?? null,
-            'linkedSoPoAgeDays' => $linkedSoPoAgeDays ?? null,
         ]);
     }
 }

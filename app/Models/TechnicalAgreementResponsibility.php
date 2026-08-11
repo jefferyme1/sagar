@@ -17,26 +17,20 @@ class TechnicalAgreementResponsibility extends Model
         'not_applicable' => 'N/A',
     ];
 
-    /** Default GDP responsibility catalogue (seeded into new/empty TAs). Grouped like paper TA matrices. */
+    /** Default GDP responsibility catalogue (seeded into new/empty TAs). */
     public const DEFAULTS = [
-        ['r1_gdp_compliance', 'R1.1 GDP compliance', 'shared', 'Both parties operate in accordance with applicable GDP requirements for the activities covered.', 10],
-        ['r1_licence_changes', 'R1.2 Licence / authorisation changes', 'shared', 'Notify the other party promptly of material licence suspensions, variations or withdrawals.', 20],
-        ['r1_qms', 'R1.3 Quality management system', 'aarjay', 'Maintain a QMS covering wholesale distribution activities at AARJAY licensed sites.', 30],
-        ['r1_documentation', 'R1.4 Documentation & records', 'shared', 'Retain attributable GDP records and provide copies on reasonable request for inspection.', 40],
-        ['r2_storage', 'R2.1 Storage conditions', 'aarjay', 'Store products under labelled conditions in qualified facilities (ambient / cold chain as applicable).', 50],
-        ['r2_transport', 'R2.2 Transport arrangement', 'counterparty', 'Provide GDP-compliant transport when arranging collection or delivery under this agreement.', 60],
-        ['r2_temperature', 'R2.3 Temperature monitoring & excursions', 'shared', 'Monitor temperature as required; notify excursions within the agreed timescale.', 70],
-        ['r2_handover', 'R2.4 Goods receipt / handover checks', 'shared', 'Perform identity, quantity, condition and temperature checks at handover.', 80],
-        ['r2_packaging', 'R2.5 Packaging integrity', 'shared', 'Use packaging that protects product quality and security during transit.', 90],
-        ['r3_damage', 'R3.1 Transit damage / loss', 'shared', 'Report suspected damage, theft or loss immediately and quarantine affected stock.', 100],
-        ['r3_recall', 'R3.2 Recall coordination', 'shared', 'Support product recall / withdraw within agreed timescales.', 110],
-        ['r3_returns', 'R3.3 Returns handling', 'aarjay', 'Control authorised returns and quarantine decisions at AARJAY.', 120],
-        ['r3_complaints', 'R3.4 Complaint handling', 'shared', 'Investigate and communicate quality complaints with documented outcome.', 130],
-        ['r3_falsified', 'R3.5 Falsified medicine suspicion', 'shared', 'Quarantine and escalate suspected falsified medicines immediately.', 140],
-        ['r4_training', 'R4.1 Training & competency', 'aarjay', 'Ensure staff performing GDP activities are trained and assessed.', 150],
-        ['r4_deviation', 'R4.2 Deviation / change notification', 'shared', 'Notify material deviations and changes affecting product quality.', 160],
-        ['r4_audit', 'R4.3 Audit / inspection access', 'aarjay', 'Right to audit counterparty GDP activities relevant to this agreement.', 170],
-        ['r4_atc', 'R4.4 Authorised transport companies', 'counterparty', 'Use only transport partners assessed as suitable for medicinal products where applicable.', 180],
+        ['cold_chain_storage', 'Cold chain storage conditions', 'aarjay', 'Maintain qualified storage and temperature control at licensed sites.', 10],
+        ['cold_chain_transport', 'Cold chain transport', 'counterparty', 'Provide GDP transport with validated cold chain where contracted.', 20],
+        ['temperature_monitoring', 'Temperature monitoring & excursion notification', 'shared', 'Monitor continuously; notify the other party of excursions within agreed SLA.', 30],
+        ['goods_receipt', 'Goods receipt / handover checks', 'shared', 'Perform identity, quantity, condition and temperature checks at handover.', 40],
+        ['recall_coordination', 'Recall coordination', 'shared', 'Support product recall / withdraw within agreed timescales.', 50],
+        ['returns_handling', 'Returns handling', 'aarjay', 'Control authorised returns and quarantine decisions.', 60],
+        ['complaint_handling', 'Complaint handling', 'shared', 'Investigate and communicate quality complaints with documented outcome.', 70],
+        ['documentation', 'Documentation & records', 'shared', 'Retain attributable GDP records; provide on request for inspection.', 80],
+        ['training_competency', 'Training & competency', 'aarjay', 'Ensure staff performing GDP activities are trained and assessed.', 90],
+        ['deviation_notification', 'Deviation / change notification', 'shared', 'Notify material deviations and changes affecting product quality.', 100],
+        ['falsified_medicines', 'Falsified medicine suspicion', 'shared', 'Quarantine and escalate suspected falsified medicines immediately.', 110],
+        ['audit_right', 'Audit / inspection access', 'aarjay', 'Right to audit counterparty GDP activities relevant to this agreement.', 120],
     ];
 
     public function forAgreement(int $taId): array

@@ -79,7 +79,7 @@
                     <td style="font-size:0.82rem;color:#6c757d;"><?= e($u['created_at']) ?></td>
                     <td>
                         <div class="d-flex gap-1">
-                            <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/user/<?= $u['id'] ?>/edit"
+                            <a href="<?= \App\Core\Url::base() ?>/user/<?= $u['id'] ?>/edit"
                                class="btn btn-sm btn-outline-secondary" title="Edit">
                                 <i class="bi bi-pencil"></i>
                             </a>
@@ -88,12 +88,12 @@
                                 <?php csrfField(); ?>
                                 <input type="hidden" name="void_id" value="<?= (int)$u['id'] ?>">
                                 <input type="hidden" name="void_reason" value="">
-                                <button aria-label="Void (retain account)" type="submit" class="btn btn-sm btn-outline-warning" title="Void (retain account)">
+                                <button type="submit" class="btn btn-sm btn-outline-warning" title="Void (retain account)">
                                     <i class="bi bi-slash-circle"></i>
                                 </button>
                             </form>
                             <?php elseif ($isSelf): ?>
-                            <button aria-label="Cannot void own account" class="btn btn-sm btn-outline-warning" disabled title="Cannot void own account">
+                            <button class="btn btn-sm btn-outline-warning" disabled title="Cannot void own account">
                                 <i class="bi bi-slash-circle"></i>
                             </button>
                             <?php endif; ?>

@@ -24,14 +24,7 @@ function ukDateDSF(?string $d): string { return (!$d||$d==='0000-00-00')?'':e(su
  <div class="col-md-6"><label class="form-label">Damage / Defect Description *</label><textarea name="damage_description" rows="4" class="form-control <?= isset($errors['damage_description'])?'is-invalid':'' ?>" required><?= e($d['damage_description']??'') ?></textarea><?php if(isset($errors['damage_description'])): ?><div class="invalid-feedback"><?= e($errors['damage_description']) ?></div><?php endif; ?></div>
  <div class="col-md-3"><label class="form-label">Quarantine Decision *</label><select name="quarantine_decision" class="form-select"><?php foreach(DefectiveStock::DECISIONS as $k=>$v): ?><option value="<?= e($k) ?>" <?= ($d['quarantine_decision']??'')===$k?'selected':'' ?>><?= e($v) ?></option><?php endforeach; ?></select></div>
  <div class="col-md-3"><label class="form-label">Status *</label><select name="status" class="form-select <?= isset($errors['status'])?'is-invalid':'' ?>"><?php foreach($statusOptions as $k=>$v): ?><option value="<?= e($k) ?>" <?= ($d['status']??'')===$k?'selected':'' ?>><?= e($v) ?></option><?php endforeach; ?></select><?php if(isset($errors['status'])): ?><div class="invalid-feedback"><?= e($errors['status']) ?></div><?php endif; ?><?php if (!empty($allowedStatuses)): ?><div class="form-text">One step only. Prefer <strong>Advance status</strong> on the view (e-sign on close/dispose/release).</div><?php endif; ?></div>
- <div class="col-md-4"><label class="form-label">Photos / Evidence</label><?php
-   $saName = 'photos';
-   $saId = 'defective_photos';
-   $saAccept = '.pdf,.doc,.docx,.jpg,.jpeg,.png';
-   $saRequired = false;
-   $saAriaLabel = 'Defective stock photos or evidence';
-   require __DIR__ . '/../partials/smart_attachment.php';
- ?><?php if(!empty($d['photos_file'])): ?><div class="form-text">Current: <a href="<?= \App\Core\Url::base() ?>/<?= e($d['photos_file']) ?>" target="_blank"><?= e(basename($d['photos_file'])) ?></a></div><?php endif; ?></div>
+ <div class="col-md-4"><label class="form-label">Photos / Evidence</label><input type="file" name="photos" class="form-control" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"><?php if(!empty($d['photos_file'])): ?><div class="form-text">Current: <a href="<?= \App\Core\Url::base() ?>/<?= e($d['photos_file']) ?>" target="_blank"><?= e(basename($d['photos_file'])) ?></a></div><?php endif; ?></div>
  <div class="col-md-4"><label class="form-label">QA Review By</label><select name="qa_review_by" class="form-select"><option value="">— pending —</option><?php foreach($users as $u): ?><option value="<?= (int)$u['id'] ?>" <?= (int)($d['qa_review_by']??0)===(int)$u['id']?'selected':'' ?>><?= e($u['name']) ?></option><?php endforeach; ?></select></div>
  <div class="col-md-4"><label class="form-label">QA Review Date</label><input type="date" name="qa_review_date" class="form-control" value="<?= ukDateDSF($d['qa_review_date']??'') ?>"></div>
  <div class="col-md-12"><label class="form-label">QA Decision</label><input type="text" name="qa_decision" class="form-control" value="<?= e($d['qa_decision']??'') ?>"></div>

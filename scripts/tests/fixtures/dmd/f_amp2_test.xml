@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ACTUAL_MEDICINAL_PRODUCTS>
+  <AMP>
+    <APID>1000001</APID>
+    <VPID>2000001</VPID>
+    <NM>Paracetamol 500mg tablets</NM>
+    <DESC>Paracetamol</DESC>
+    <SUPPCD>SUP1</SUPPCD>
+  </AMP>
+  <AMP>
+    <APID>1000002</APID>
+    <VPID>2000002</VPID>
+    <NM>Amoxicillin 250mg capsules</NM>
+    <DESC>Amoxicillin</DESC>
+    <SUPPCD>SUP2</SUPPCD>
+  </AMP>
+</ACTUAL_MEDICINAL_PRODUCTS>

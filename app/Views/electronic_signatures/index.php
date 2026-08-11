@@ -40,7 +40,7 @@
             </form>
             <?php endforeach; ?>
           <?php endif; ?>
-          <?php if ($st !== 'revoked' && hasAccess('electronic_signatures', 'delete')): ?>
+          <?php if ($st !== 'revoked' && hasAccess('electronic_signatures', 'void')): ?>
             <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#revokeSig<?= (int)$s['id'] ?>">Revoke</button>
             <div class="modal fade" id="revokeSig<?= (int)$s['id'] ?>" tabindex="-1">
               <div class="modal-dialog"><div class="modal-content">
@@ -81,7 +81,7 @@
         <td><?= e($a['meaning']) ?></td>
         <td><?= e($a['ip_address'] ?: '—') ?></td>
         <td>
-          <?php if (hasAccess('electronic_signatures', 'delete')): ?>
+          <?php if (hasAccess('electronic_signatures', 'void')): ?>
             <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#voidAppr<?= (int)$a['id'] ?>">Void</button>
             <div class="modal fade" id="voidAppr<?= (int)$a['id'] ?>" tabindex="-1">
               <div class="modal-dialog"><div class="modal-content">

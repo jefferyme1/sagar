@@ -68,9 +68,9 @@ function ukDatePO(?string $d): string {
                 <td><?= $statusBadge[$po['status']] ?? e($po['status']) ?></td>
                 <td>
                     <div class="d-flex gap-1">
-                        <a aria-label="View" href="<?= \App\Core\Url::base() ?>/purchase-order/<?= $po['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/purchase-order/<?= $po['id'] ?>" class="btn btn-sm btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
                         <?php if (hasAccess('purchase_orders','edit') && !in_array($po['status'],['received','cancelled','void'])): ?>
-                        <a aria-label="Edit" href="<?= \App\Core\Url::base() ?>/purchase-order/<?= $po['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
+                        <a href="<?= \App\Core\Url::base() ?>/purchase-order/<?= $po['id'] ?>/edit" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="bi bi-pencil"></i></a>
                         <?php endif; ?>
                         <?php if (($po['status'] ?? '') !== 'void'): ?>
                         <?php $moduleSlug='purchase_orders'; $recordId=(int)$po['id']; $recordLabel=$po['po_number']??('PO #'.$po['id']); require __DIR__.'/../partials/void_button.php'; ?>

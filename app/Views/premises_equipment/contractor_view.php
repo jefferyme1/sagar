@@ -12,7 +12,9 @@
       $moduleSlug = 'premises_equipment';
       $recordId = (int)$id;
       $recordLabel = $c['contractor_name'] ?? ('contractor #' . $id);
+      $voidButtonRequiredAction = 'void';
       require __DIR__ . '/../partials/void_button.php';
+      unset($voidButtonRequiredAction);
       ?>
     <?php else: ?>
       <span class="badge bg-secondary align-self-center">Void</span>

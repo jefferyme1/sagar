@@ -58,7 +58,6 @@ class Permission extends Model
         ['Document Control','document_controls','Controlled document library','file-earmark',54],
         ['Evidence Attachments','evidence_attachments','Central evidence attachments','paperclip',55],
         ['Historic Documents','historic_documents','Past PDF docs with batch/expiry lines','archive',56],
-        ['Trade Packs','trade_packs','Historic trade cycle: customer invoice + supplier docs + qty split','boxes',57],
         ['Workflow Tasks','workflow_tasks','GDP workflow tasks create/assign/complete','list-task',54],
         ['Forms & Templates','forms_templates','Controlled forms and templates','ui-checks-grid',56],
         ['Risk Assessments','risk_assessments','GDP risk assessments','shield-exclamation',57],

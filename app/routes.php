@@ -46,7 +46,6 @@ use App\Controllers\SopController;
 use App\Controllers\DocumentControlController;
 use App\Controllers\EvidenceAttachmentController;
 use App\Controllers\HistoricDocumentController;
-use App\Controllers\TradePackController;
 use App\Controllers\FormTemplateController;
 use App\Controllers\RiskAssessmentController;
 use App\Controllers\ComplaintController;
@@ -142,6 +141,7 @@ return function (\App\Core\Router $router) {
     $router->map('search_suggest', SearchController::class, 'suggest', $p('search_suggest'));
     $router->map('batch_product_traceability', BatchTraceabilityController::class, 'index', $p('batch_product_traceability'));
     $router->map('lookup_suggest', LookupController::class, 'suggest', $p('lookup_suggest'));
+    $router->map('lookup_gs1_pack', LookupController::class, 'gs1Pack', $p('lookup_gs1_pack'));
     $router->map('search_rebuild', SearchController::class, 'rebuild', $p('search_rebuild'));
 
     // Suppliers
@@ -255,13 +255,8 @@ return function (\App\Core\Router $router) {
 
     $router->map('historic_documents', HistoricDocumentController::class, 'index', $p('historic_documents'));
     $router->map('historic_document_add', HistoricDocumentController::class, 'add', $p('historic_document_add'));
-    $router->map('historic_document_edit', HistoricDocumentController::class, 'edit', $p('historic_document_edit'));
     $router->map('historic_document_batch', HistoricDocumentController::class, 'batchLookup', $p('historic_document_batch'));
     $router->map('historic_document_view', HistoricDocumentController::class, 'view', $p('historic_document_view'));
-
-    $router->map('trade_packs', TradePackController::class, 'index', $p('trade_packs'));
-    $router->map('trade_pack_add', TradePackController::class, 'add', $p('trade_pack_add'));
-    $router->map('trade_pack_view', TradePackController::class, 'view', $p('trade_pack_view'));
 
     $router->map('forms_templates',     FormTemplateController::class, 'index', $p('forms_templates'));
     $router->map('form_template_add',   FormTemplateController::class, 'add', $p('form_template_add'));
@@ -408,7 +403,6 @@ return function (\App\Core\Router $router) {
 
 $router->map('accounts_finance', AccountsFinanceController::class, 'index', $p('accounts_finance'));
     $router->map('payment_tracker', AccountsFinanceController::class, 'payments', $p('payment_tracker'));
-    $router->map('accounts_cash_flow', AccountsFinanceController::class, 'cashFlow', $p('accounts_cash_flow'));
     $router->map('accounts_invoice_payment', AccountsFinanceController::class, 'invoicePayment', $p('accounts_invoice_payment'));
     $router->map('vat_report', AccountsFinanceController::class, 'vat', $p('vat_report'));
     $router->map('account_statements', AccountStatementController::class, 'index', $p('account_statements'));
@@ -436,6 +430,7 @@ $router->map('accounts_finance', AccountsFinanceController::class, 'index', $p('
     $router->map('data_imports', DataImportController::class, 'index', $p('data_imports'));
     $router->map('data_import_add', DataImportController::class, 'add', $p('data_import_add'));
     $router->map('data_import_view', DataImportController::class, 'view', $p('data_import_view'));
+    $router->map('data_import_continue', DataImportController::class, 'continue', $p('data_import_continue'));
     $router->map('data_import_template', DataImportController::class, 'template', $p('data_import_template'));
     $router->map('it_portal_admin', ItPortalAdminController::class, 'index', $p('it_portal_admin'));
     $router->map('it_change_add', ItPortalAdminController::class, 'changeAdd', $p('it_change_add'));

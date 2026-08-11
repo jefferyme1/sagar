@@ -2,7 +2,7 @@
 use App\Models\EvidenceAttachment;
 flash('flash_success'); flash('flash_error');
 $canEdit = hasAccess('evidence_attachments', 'edit');
-$canVoid = hasAccess('evidence_attachments', 'delete');
+$canVoid = hasAccess('evidence_attachments', 'void');
 $nextStatuses = $nextStatuses ?? [];
 $st = (string)($row['status'] ?? 'active');
 ?>

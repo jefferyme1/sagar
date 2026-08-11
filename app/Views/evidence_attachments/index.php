@@ -57,7 +57,14 @@ function ead($d)
           <td class="text-nowrap">
             <a class="btn btn-sm btn-outline-primary" href="<?= \App\Core\Url::base() ?>/evidence-attachment/<?= (int)$r['id'] ?>">View</a>
             <?php if (($r['status'] ?? '') !== 'void'): ?>
-              <?php $moduleSlug = 'evidence_attachments'; $recordId = (int)$r['id']; $recordLabel = $r['attachment_number']; require __DIR__ . '/../partials/void_button.php'; ?>
+              <?php
+              $moduleSlug = 'evidence_attachments';
+              $recordId = (int)$r['id'];
+              $recordLabel = $r['attachment_number'];
+              $voidButtonRequiredAction = 'void';
+              require __DIR__ . '/../partials/void_button.php';
+              unset($voidButtonRequiredAction);
+              ?>
             <?php endif; ?>
           </td>
         </tr>

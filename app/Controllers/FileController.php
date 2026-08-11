@@ -29,7 +29,6 @@ class FileController extends Controller
         'company_documents' => 'company_sites',
         'site_documents' => 'company_sites',
         'historic_documents' => 'historic_documents',
-        'trade_packs' => 'trade_packs',
         'party_verification' => '__party_verification__',
         'technical_agreements' => 'technical_agreements',
         'cold_chain' => 'cold_chain_imports',
@@ -181,7 +180,7 @@ class FileController extends Controller
             'sops' => ['table' => 'sops', 'file_col' => 'file_path', 'site_col' => 'site_id'],
             'documents' => ['table' => 'document_controls', 'file_col' => 'file_path', 'site_col' => 'site_id'],
             'returns' => ['table' => 'returns', 'file_col' => 'evidence_file', 'site_col' => 'site_id'],
-            'technical_agreements' => ['table' => 'technical_agreements', 'file_col' => 'signed_copy_file', 'site_col' => 'site_id'],
+            'technical_agreements' => ['table' => 'technical_agreements', 'file_col' => 'file_path', 'site_col' => 'site_id'],
         ];
         $extraFileCols = [
             'dispatches' => ['signed_consignment_file', 'temperature_evidence_file'],

@@ -33,7 +33,7 @@ class SiteComplianceController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['void_id'])) {
             $this->verifyCsrf();
-            $this->requireAccess($module, 'delete');
+            $this->requireAccess($module, 'void');
             $voidId = (int)$_POST['void_id'];
             $reason = trim((string)($_POST['void_reason'] ?? ''));
             $refCol = $cfg['ref'];
