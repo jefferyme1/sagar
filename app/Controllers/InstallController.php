@@ -606,6 +606,210 @@ HTML;
         $this->pageFooter();
     }
 
+    /**
+     * Apply initial schema from install.sql in small batches (avoids cPanel timeouts).
+     * Returns [done(bool), log(lines), error(?string)].
+     *
+     * @return array{0:bool,1:list<string>,2:?string}
+     */
+    private function applyInitialSchemaBatch(PDO $pdo, int $batchSize = 50): array
+    {
+        @set_time_limit(120);
+        $log = [];
+        
+        if (!is_file($this->sqlFile)) {
+            return [false, [], 'Schema file not found: ' . $this->sqlFile];
+        }
+        
+        $sql = file_get_contents($this->sqlFile);
+        if ($sql === false) {
+            return [false, [], 'Could not read schema file.'];
+        }
+        
+        $allStatements = $this->splitSqlStatements($sql);
+        $log[] = 'Parsed ' . count($allStatements) . ' SQL statements from schema dump.';
+        
+        $batchKey = 'install_schema_batch';
+        if (!isset($_SESSION[$batchKey])) {
+            $_SESSION[$batchKey] = [
+                'statements' => $allStatements,
+                'offset' => 0,
+                'imported' => 0,
+                'skipped' => 0,
+            ];
+        }
+        
+        $batch = $_SESSION[$batchKey];
+        $statements = $batch['statements'];
+        $offset = (int)$batch['offset'];
+        $imported = (int)$batch['imported'];
+        $skipped = (int)$batch['skipped'];
+        
+        $slice = array_slice($statements, $offset, $batchSize);
+        $log[] = 'Importing batch: statements ' . ($offset + 1) . '–' . ($offset + count($slice)) . ' of ' . count($statements) . '.';
+        
+        $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
+        foreach ($slice as $stmt) {
+            $upper = ltrim($stmt);
+            if ($upper === '' || stripos($upper, 'START TRANSACTION') === 0 || stripos($upper, 'COMMIT') === 0
+                || stripos($upper, 'SET SQL_MODE') === 0 || stripos($upper, 'SET time_zone') === 0
+                || stripos($upper, '/*!') === 0) {
+                $skipped++;
+                continue;
+            }
+            try {
+                $pdo->exec($stmt);
+                $imported++;
+            } catch (PDOException $e) {
+                if ($this->isIdempotentMigrationError($e)) {
+                    $skipped++;
+                    continue;
+                }
+                $log[] = 'ERROR (statement failed): ' . $e->getMessage();
+                $skipped++;
+            }
+        }
+        $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+        
+        $newOffset = $offset + count($slice);
+        $_SESSION[$batchKey] = [
+            'statements' => $statements,
+            'offset' => $newOffset,
+            'imported' => $imported,
+            'skipped' => $skipped,
+        ];
+        
+        $log[] = "Batch progress: {$imported} imported, {$skipped} skipped.";
+        
+        $done = $newOffset >= count($statements);
+        if ($done) {
+            unset($_SESSION[$batchKey]);
+            $log[] = "Schema import complete: {$imported} statements imported ({$skipped} skipped).";
+        }
+        
+        return [$done, $log, null];
+    }
+
+    /**
+     * Apply pending migrations after install.sql (skip already-applied + pre-floor legacy).
+     * Returns [done(bool), log(lines), error(?string)].
+     *
+     * @return array{0:bool,1:list<string>,2:?string}
+     */
+    private function applyPendingMigrationsBatch(PDO $pdo, int $batchSize = 8): array
+    {
+        @set_time_limit(120);
+        $log = [];
+        $migDir = dirname($this->sqlFile) . '/migrations';
+        if (!is_dir($migDir)) {
+            return [true, ['No migrations/ directory — skipped.'], null];
+        }
+
+        $applied = [];
+        $maxApplied = 0;
+        try {
+            $rows = $pdo->query('SELECT migration_key FROM schema_migrations_applied')->fetchAll(PDO::FETCH_COLUMN) ?: [];
+            foreach ($rows as $key) {
+                $key = (string)$key;
+                $applied[$key] = true;
+                if (preg_match('/^(\d{3})_/', $key, $m)) {
+                    $maxApplied = max($maxApplied, (int)$m[1]);
+                }
+            }
+        } catch (Throwable $e) {
+            $log[] = 'Warning: could not read schema_migrations_applied (' . $e->getMessage() . ').';
+        }
+
+        $files = glob($migDir . '/*.sql') ?: [];
+        natsort($files);
+        $pending = [];
+        foreach ($files as $migFile) {
+            $base = basename($migFile);
+            $key = preg_replace('/\.sql$/i', '', $base) ?? $base;
+            if (isset($applied[$key]) || isset($applied[$base])) {
+                continue;
+            }
+            $num = preg_match('/^(\d{3})_/', $key, $m) ? (int)$m[1] : 0;
+            if ($maxApplied > 0 && $num > 0 && $num <= $maxApplied) {
+                continue;
+            }
+            $pending[] = $migFile;
+        }
+
+        if (!$pending) {
+            return [true, ['No pending migrations.'], null];
+        }
+
+        $slice = array_slice($pending, 0, max(1, $batchSize));
+        $log[] = 'Pending migrations: ' . count($pending) . ' (applying next ' . count($slice) . ').';
+
+        foreach ($slice as $migFile) {
+            $base = basename($migFile);
+            $key = preg_replace('/\.sql$/i', '', $base) ?? $base;
+            $migSql = file_get_contents($migFile);
+            if ($migSql === false) {
+                return [false, $log, 'Could not read migration ' . $base];
+            }
+            $migSql = preg_replace('/^\s*<\?php\s*/', '', $migSql) ?? $migSql;
+            $migStmts = $this->splitSqlStatements($migSql);
+            $migOk = 0;
+            try {
+                foreach ($migStmts as $stmt) {
+                    $upper = ltrim($stmt);
+                    if ($upper === '' || stripos($upper, 'START TRANSACTION') === 0 || stripos($upper, 'COMMIT') === 0) {
+                        continue;
+                    }
+                    try {
+                        $this->execMigrationStatement($pdo, $stmt);
+                        $migOk++;
+                    } catch (PDOException $e) {
+                        if ($this->isIdempotentMigrationError($e)) {
+                            continue;
+                        }
+                        throw $e;
+                    }
+                }
+                try {
+                    $chk = $pdo->prepare('SELECT 1 FROM schema_migrations_applied WHERE migration_key=? OR migration_key=? LIMIT 1');
+                    $chk->execute([$key, $base]);
+                    $exists = (bool)$chk->fetchColumn();
+                    $chk->closeCursor();
+                    if (!$exists) {
+                        $ins = $pdo->prepare('INSERT INTO schema_migrations_applied (migration_key) VALUES (?)');
+                        $ins->execute([$key]);
+                        $ins->closeCursor();
+                    }
+                } catch (Throwable $e) {
+                    // non-fatal if ledger shape differs
+                }
+                $log[] = 'Applied migration ' . $base . " ({$migOk} statements).";
+            } catch (PDOException $e) {
+                return [false, $log, 'Migration failed in ' . $base . ': ' . $e->getMessage()];
+            }
+        }
+
+        $remaining = count($pending) - count($slice);
+        return [$remaining <= 0, $log, null];
+    }
+
+    /** Run one migration statement safely (buffered; drain result sets). */
+    private function execMigrationStatement(PDO $pdo, string $sql): void
+    {
+        $sql = trim($sql);
+        if ($sql === '') {
+            return;
+        }
+        $stmt = $pdo->query($sql);
+        if ($stmt instanceof \PDOStatement) {
+            try {
+                $stmt->fetchAll(PDO::FETCH_ASSOC);
+            } catch (Throwable $e) {
+                // non-SELECT statements may not be fetchable
+            }
+            $stmt->closeCursor();
+        }
+    }
+
     private function renderStep3(): void
     {
         if (empty($_SESSION['install_cfg'])) {
@@ -615,6 +819,39 @@ HTML;
         $cfg = $_SESSION['install_cfg'];
         $log = [];
         $failed = false;
+
+        // Auto-continue schema import batches (avoids cPanel request timeout).
+        $importing = !empty($_SESSION['install_schema_pending']);
+        if ($importing && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+            try {
+                @set_time_limit(120);
+                [$connOk, $connMsg, $pdo] = $this->testDbConnection($cfg['db_host'], $cfg['db_port'], $cfg['db_user'], $cfg['db_pass']);
+                if (!$connOk || !$pdo) {
+                    throw new RuntimeException('DB connection failed during schema import continue: ' . $connMsg);
+                }
+                $pdo->exec('USE `' . str_replace('`', '', $cfg['db_name']) . '`');
+                $log = $_SESSION['install_log'] ?? [];
+                $log[] = 'Continuing schema import…';
+                [$done, $batchLog, $err] = $this->applyInitialSchemaBatch($pdo, 50);
+                foreach ($batchLog as $line) {
+                    $log[] = $line;
+                }
+                if ($err) {
+                    throw new RuntimeException($err);
+                }
+                $_SESSION['install_log'] = $log;
+                if (!$done) {
+                    header('Location: ' . $this->installUrl('step=3&import=1'));
+                    exit;
+                }
+                unset($_SESSION['install_schema_pending']);
+                $log[] = 'Schema import complete. Applying pending migrations…';
+            } catch (Throwable $e) {
+                $failed = true;
+                $log[] = 'ERROR: ' . $e->getMessage();
+                unset($_SESSION['install_schema_pending']);
+            }
+        }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_install'])) {
             try {
@@ -631,72 +868,66 @@ HTML;
 
                 $pdo->exec('USE `' . str_replace('`', '', $cfg['db_name']) . '`');
 
-                if (!is_file($this->sqlFile)) {
-                    throw new RuntimeException('Schema file not found: ' . $this->sqlFile);
+                $tableCount = 0;
+                try {
+                    $tableCount = (int)$pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
+                } catch (Throwable $e) {
+                    $tableCount = 0;
                 }
-                $sql = file_get_contents($this->sqlFile);
-                if ($sql === false) {
-                    throw new RuntimeException('Could not read schema file.');
+                $hasUsers = false;
+                try {
+                    $hasUsers = (bool)$pdo->query("SHOW TABLES LIKE 'users'")->fetchColumn();
+                } catch (Throwable $e) {
+                    $hasUsers = false;
                 }
 
-                $statements = $this->splitSqlStatements($sql);
-                $log[] = 'Parsed ' . count($statements) . ' SQL statements from schema dump.';
-
-                $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
-                $imported = 0;
-                $skipped = 0;
-                foreach ($statements as $stmt) {
-                    $upper = ltrim($stmt);
-                    if ($upper === '' || stripos($upper, 'START TRANSACTION') === 0 || stripos($upper, 'COMMIT') === 0
-                        || stripos($upper, 'SET SQL_MODE') === 0 || stripos($upper, 'SET time_zone') === 0
-                        || stripos($upper, '/*!') === 0) {
-                        $skipped++;
-                        continue;
-                    }
-                    try {
-                        $pdo->exec($stmt);
-                        $imported++;
-                    } catch (PDOException $e) {
-                        $log[] = 'Notice (statement skipped): ' . $e->getMessage();
-                        $skipped++;
-                    }
+                $requiredTables = ['users', 'suppliers', 'invoices', 'products', 'activity_log', 'permissions'];
+                $existingTables = [];
+                try {
+                    $existingTables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) ?: [];
+                } catch (Throwable $e) {
+                    $existingTables = [];
                 }
-                $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
-                $log[] = "Imported {$imported} statements ({$skipped} skipped/notices).";
+                $missingRequired = array_diff($requiredTables, $existingTables);
+                $hasCompleteSchema = !$missingRequired;
+
+                if ($hasCompleteSchema) {
+                    $log[] = "Existing complete schema detected ({$tableCount} tables) — skipped install.sql import; applying pending migrations only.";
+                } else {
+                    $log[] = "Incomplete schema detected ({$tableCount} tables, missing: " . implode(', ', $missingRequired) . ") — running full install.sql import.";
+                    if ($tableCount > 0) {
+                        $log[] = "Warning: database already contains {$tableCount} tables. Conflicting statements will be skipped.";
+                    }
+
+                [$schemaDone, $schemaLog, $schemaErr] = $this->applyInitialSchemaBatch($pdo, 50);
+                foreach ($schemaLog as $line) {
+                    $log[] = $line;
+                }
+                if ($schemaErr) {
+                    throw new RuntimeException($schemaErr);
+                }
+                if (!$schemaDone) {
+                    $_SESSION['install_log'] = $log;
+                    $_SESSION['install_schema_pending'] = true;
+                    header('Location: ' . $this->installUrl('step=3&import=1'));
+                    exit;
+                }
+                unset($_SESSION['install_schema_pending']);
+
 
                 // Apply incremental GDP migrations (Temperature Excursions, Phase 0, etc.)
-                $migDir = dirname($this->sqlFile) . '/migrations';
-                if (is_dir($migDir)) {
-                    $migs = glob($migDir . '/*.sql') ?: [];
-                    sort($migs);
-                    foreach ($migs as $migFile) {
-                        $migSql = file_get_contents($migFile);
-                        if ($migSql === false) {
-                            continue;
-                        }
-                        $migStmts = $this->splitSqlStatements($migSql);
-                        $migOk = 0;
-                        foreach ($migStmts as $stmt) {
-                            $upper = ltrim($stmt);
-                            if ($upper === '' || stripos($upper, 'START TRANSACTION') === 0 || stripos($upper, 'COMMIT') === 0) {
-                                continue;
-                            }
-                            try {
-                                $pdo->exec($stmt);
-                                $migOk++;
-                            } catch (PDOException $e) {
-                                if ($this->isIdempotentMigrationError($e)) {
-                                    continue;
-                                }
-                                throw new RuntimeException(
-                                    'Migration failed in ' . basename($migFile) . ': ' . $e->getMessage(),
-                                    0,
-                                    $e
-                                );
-                            }
-                        }
-                        $log[] = 'Applied migration ' . basename($migFile) . " ({$migOk} statements).";
-                    }
+                [$migDone, $migBatchLog, $migErr] = $this->applyPendingMigrationsBatch($pdo, 8);
+                foreach ($migBatchLog as $line) {
+                    $log[] = $line;
+                }
+                if ($migErr) {
+                    throw new RuntimeException($migErr);
+                }
+                if (!$migDone) {
+                    $_SESSION['install_log'] = $log;
+                    $_SESSION['install_migrate_pending'] = true;
+                    header('Location: ' . $this->installUrl('step=3&migrate=1'));
+                    exit;
                 }
 
                 $requiredTables = ['users', 'suppliers', 'invoices', 'products', 'activity_log', 'permissions'];
