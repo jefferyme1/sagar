@@ -1258,3 +1258,135 @@ if (!function_exists('session_start_guard')) {
         }
     }
 }
+                ->fetchAll(PDO::FETCH_COLUMN);
+                $missing = array_diff($requiredTables, $existing);
+                if ($missing) {
+                    throw new RuntimeException('Schema verification failed — missing tables: ' . implode(', ', $missing));
+                }
+                $log[] = 'Schema verified: all core tables present (' . count($existing) . ' tables total).';
+
+                $this->finalizeInstall($pdo, $cfg, $log);
+                return;
+            } catch (Throwable $e) {
+                $failed = true;
+                $log[] = 'ERROR: ' . $e->getMessage();
+            }
+        }
+
+        $this->pageHeader('Confirm Installation');
+        echo '<div class="card">';
+        $this->stepIndicator(3);
+        echo '<h1>Review &amp; Install</h1>';
+
+        echo '<div class="detected-box">';
+        echo '<b>Host:</b> ' . $this->h($cfg['db_host']) . ':' . $this->h($cfg['db_port']) . '<br>';
+        echo '<b>Database:</b> ' . $this->h($cfg['db_name']) . '<br>';
+        echo '<b>User:</b> ' . $this->h($cfg['db_user']) . '<br>';
+        echo '<b>Application URL:</b> ' . $this->h($cfg['app_url']) . '<br>';
+        echo '<b>Create DB if missing:</b> ' . ($cfg['create_db'] === '1' ? 'Yes' : 'No');
+        echo '</div>';
+
+        echo '<div class="alert alert-info"><i class="bi bi-info-circle"></i><div>'
+            . 'Imports <code>install.sql</code>, then applies only <strong>pending</strong> migrations in small batches '
+            . '(avoids cPanel timeouts). Rewrites <code>app/config.php</code> when finished.'
+            . '</div></div>';
+
+        if ($log) {
+            $cls = $failed ? 'alert-error' : 'alert-success';
+            echo '<div class="alert ' . $cls . '"><i class="bi bi-terminal"></i><div><strong>Install log:</strong><ul>';
+            foreach ($log as $line) {
+                echo '<li>' . $this->h($line) . '</li>';
+            }
+            echo '</ul></div></div>';
+        }
+
+        if (!$migrating || $failed) {
+            echo '<form method="POST" action="' . $this->h($this->installUrl('step=3')) . '">';
+            echo '<div class="actions">';
+            echo '<a class="btn btn-secondary" href="' . $this->h($this->installUrl('step=2')) . '">&larr; Back</a>';
+            echo '<button type="submit" name="confirm_install" value="1" class="btn btn-primary">Run Installation</button>';
+            echo '</div></form>';
+        } else {
+            echo '<p class="muted">Leave this tab open — migrations continue automatically.</p>';
+            echo '<a class="btn btn-primary" href="' . $this->h($this->installUrl('step=3&migrate=1')) . '">Continue now</a>';
+        }
+
+        echo '</div>';
+        $this->pageFooter();
+    }
+
+    /** @param list<string> $log */
+    private function finalizeInstall(PDO $pdo, array $cfg, array $log): void
+    {
+        $userCount = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
+        $log[] = "Verified 'users' table is queryable ({$userCount} user record(s) found).";
+
+        if (!$this->writeConfigFile($cfg)) {
+            throw new RuntimeException('Failed to write app/config.php. Check file permissions on app/.');
+        }
+        $log[] = 'app/config.php updated with your database credentials and detected APP_URL.';
+
+        $verify = $this->verifyInstallThroughApp($cfg);
+        if (!$verify['ok']) {
+            throw new RuntimeException('Post-install verification failed: ' . $verify['message']);
+        }
+        $log[] = 'Live verification passed: app/config.php successfully connects and reads the database.';
+
+        @file_put_contents($this->lockFile, "Installed on " . date('c') . "\nBase URL: {$cfg['app_url']}\n");
+        $log[] = 'install.lock created — installer is now locked against accidental re-run.';
+
+        unset($_SESSION['install_cfg'], $_SESSION['force_reinstall'], $_SESSION['install_log'], $_SESSION['install_migrate_pending']);
+        $_SESSION['install_done'] = ['log' => $log, 'app_url' => $cfg['app_url']];
+        header('Location: ' . $this->installUrl('step=4'));
+        exit;
+    }
+
+    private function renderStep4(): void
+    {
+        if (empty($_SESSION['install_done'])) {
+            header('Location: ' . $this->installUrl('step=1'));
+            exit;
+        }
+        $done = $_SESSION['install_done'];
+        $log = $done['log'];
+        $appUrl = $done['app_url'];
+
+        $this->pageHeader('Install Complete');
+        echo '<div class="card">';
+        $this->stepIndicator(4);
+        echo '<div class="card-icon success"><i class="bi bi-check-circle-fill"></i></div>';
+        echo '<h1>Installation Successful</h1>';
+        echo '<p class="muted">PharmaWholesale UK has been installed and verified at:</p>';
+        echo '<div class="detected-box" style="text-align:center;font-size:1rem;"><b>' . $this->h($appUrl) . '</b></div>';
+
+        echo '<div class="alert alert-success"><i class="bi bi-terminal"></i><div><strong>Full install log:</strong><ul>';
+        foreach ($log as $line) { echo '<li>' . $this->h($line) . '</li>'; }
+        echo '</ul></div></div>';
+
+        echo '<div class="creds-box">';
+        echo '<b>&#9888; Default login (you will be forced to change password):</b><br>';
+        echo 'Admin: <code>admin@pharma.com</code> / <code>Admin@1234</code><br>';
+        echo 'RP: <code>rp@pharma.com</code> / <code>Staff@1234</code>';
+        echo '</div>';
+
+        echo '<div class="alert alert-info"><i class="bi bi-shield-lock"></i><div>For security, remove public access to <code>install.php</code> now, or leave it — it is locked by <code>install.lock</code> and will refuse to run again unless forced.</div></div>';
+
+        echo '<div class="actions">';
+        echo '<a class="btn btn-primary" href="' . $this->h($appUrl) . '/login.php">Go to Login &rarr;</a>';
+        echo '</div>';
+
+        echo '</div>';
+        $this->pageFooter();
+
+        unset($_SESSION['install_done']);
+    }
+}
+
+if (!function_exists('session_start_guard')) {
+    function session_start_guard(): void
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+    }
+}
