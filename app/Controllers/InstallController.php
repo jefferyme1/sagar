@@ -1229,41 +1229,6 @@ HTML;
             } catch (Throwable $e) {
                 $failed = true;
                 $log[] = 'ERROR: ' . $e->getMessage();
-                unset($_SESSION['install_migrate_pending']);
-            }
-        }
-
-        // Auto-continue schema import batches (avoids cPanel request timeout).
-        $importing = !empty($_SESSION['install_schema_pending']);
-        if ($importing && $_SERVER['REQUEST_METHOD'] !== 'POST') {
-            try {
-                @set_time_limit(120);
-                [$connOk, $connMsg, $pdo] = $this->testDbConnection($cfg['db_host'], $cfg['db_port'], $cfg['db_user'], $cfg['db_pass']);
-                if (!$connOk || !$pdo) {
-                    throw new RuntimeException('DB connection failed during schema import continue: ' . $connMsg);
-                }
-                $pdo->exec('USE `' . str_replace('`', '', $cfg['db_name']) . '`');
-                $log = $_SESSION['install_log'] ?? [];
-                $log[] = 'Continuing schema import…';
-                [$done, $batchLog, $err] = $this->applyInitialSchemaBatch($pdo, 50);
-                foreach ($batchLog as $line) {
-                    $log[] = $line;
-                }
-                if ($err) {
-                    throw new RuntimeException($err);
-                }
-                $_SESSION['install_log'] = $log;
-                if (!$done) {
-                    header('Location: ' . $this->installUrl('step=3&import=1'));
-                    exit;
-                }
-                unset($_SESSION['install_schema_pending']);
-                $log[] = 'Schema import complete. Applying pending migrations…';
-            } catch (Throwable $e) {
-                $failed = true;
-                $log[] = 'ERROR: ' . $e->getMessage();
-                unset($_SESSION['install_schema_pending']);
-            }
         }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_install'])) {
@@ -1342,7 +1307,6 @@ HTML;
                     $_SESSION['install_migrate_pending'] = true;
                     header('Location: ' . $this->installUrl('step=3&migrate=1'));
                     exit;
-                }ssion/agent_d79187dc-84ec-4ab8-a9b6-dd357f9c7b79
                 }
 
                 $requiredTables = ['users', 'suppliers', 'invoices', 'products', 'activity_log', 'permissions'];
