@@ -951,24 +951,6 @@ HTML;
         $this->pageFooter();
     }
 
-    /**
-     * Apply initial schema from install.sql in small batches (avoids cPanel timeouts).
-     * Returns [done(bool), log(lines), error(?string)].
-     *
-     * @return array{0:bool,1:list<string>,2:?string}
-     */
-        }
-        $stmt = $pdo->query($sql);
-        if ($stmt instanceof \PDOStatement) {
-            try {
-                $stmt->fetchAll(PDO::FETCH_ASSOC);
-            } catch (Throwable $e) {
-                // non-SELECT statements may not be fetchable
-            }
-            $stmt->closeCursor();
-        }
-    }
-
     private function renderStep3(): void
     {
         if (empty($_SESSION['install_cfg'])) {
