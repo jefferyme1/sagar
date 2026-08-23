@@ -1025,6 +1025,7 @@ HTML;
             } catch (Throwable $e) {
                 $failed = true;
                 $log[] = 'ERROR: ' . $e->getMessage();
+            }
         }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_install'])) {
